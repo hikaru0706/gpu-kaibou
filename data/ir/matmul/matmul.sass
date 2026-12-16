@@ -1,0 +1,736 @@
+/*0000*/ LDC R1, c[0x0][0x37c]                                         &wr=0x1          ?trans8
+/*0010*/ LDC.64 R26, c[0x0][0x398]                                     &wr=0x2          ?trans1
+/*0020*/ S2R R5, SR_CTAID.X                                            &wr=0x3          ?trans1
+/*0030*/ LDCU.128 UR12, c[0x0][0x380]                                  &wr=0x4          ?trans1
+/*0040*/ LDCU.64 UR10, c[0x0][0x358]                                   &wr=0x5          ?trans5
+/*0050*/ LDC R41, c[0x0][0x3a8]                                        &wr=0x1          ?trans1
+/*0060*/ UMOV UR4, 0x400                                                                ?WAIT7_END_GROUP
+/*0070*/ S2UR UR5, SR_CgaCtaId                                         &wr=0x1          ?trans1
+/*0080*/ IADD3 R0, PT, PT, R27, 0x7f, RZ                               &req={2}         ?trans2
+/*0090*/ IABS R11, R26                                                                  ?trans2
+/*00a0*/ IABS R13, R27                                                                  ?trans2
+/*00b0*/ SHF.R.S32.HI R3, RZ, 0x1f, R0                                                  ?WAIT4_END_GROUP
+/*00c0*/ LEA.HI R3, R3, R0, RZ, 0x7                                                     ?WAIT4_END_GROUP
+/*00d0*/ SHF.R.S32.HI R3, RZ, 0x7, R3                                                   ?trans1
+/*00e0*/ ULEA UR5, UR5, UR4, 0x18                                      &req={1}         ?WAIT4_END_GROUP
+/*00f0*/ IMAD.SHL.U32 R4, R3, 0x8, RZ                                                   ?WAIT5_END_GROUP
+/*0100*/ IABS R7, R4.reuse                                                              ?trans2
+/*0110*/ IABS R8, R4                                                                    ?trans2
+/*0120*/ I2F.RP R0, R7                                                 &wr=0x1          ?trans2
+/*0130*/ MUFU.RCP R0, R0                                               &req={1} &wr=0x1 ?trans2
+/*0140*/ IADD3 R2, PT, PT, R0, 0xffffffe, RZ                           &req={1}         ?trans2
+/*0150*/ IABS R0, R5                                                   &req={3}         ?WAIT2_END_GROUP
+/*0160*/ F2I.FTZ.U32.TRUNC.NTZ R3, R2                                  &rd=0x1 &wr=0x2  ?trans2
+/*0170*/ MOV R2, RZ                                                    &req={1}         ?trans1
+/*0180*/ IADD3 R6, PT, PT, RZ, -R3, RZ                                 &req={2}         ?WAIT5_END_GROUP
+/*0190*/ IMAD R9, R6, R7, RZ                                                            ?trans1
+/*01a0*/ IADD3 R6, PT, PT, RZ, -R8, RZ                                                  ?WAIT3_END_GROUP
+/*01b0*/ IMAD.HI.U32 R3, R3, R9, R2                                                     ?WAIT6_END_GROUP
+/*01c0*/ IMAD.HI.U32 R3, R3, R0, RZ                                                     ?WAIT4_END_GROUP
+/*01d0*/ IMAD R0, R3, R6, R0                                                            ?WAIT5_END_GROUP
+/*01e0*/ ISETP.GT.U32.AND P1, PT, R7, R0, PT                                            ?WAIT13_END_GROUP
+/*01f0*/ @!P1 IADD3 R0, PT, PT, R0, -R7, RZ                                                  ?trans2
+/*0200*/ @!P1 IADD3 R3, PT, PT, R3, 0x1, RZ                                                  ?WAIT3_END_GROUP
+/*0210*/ ISETP.GE.U32.AND P0, PT, R0, R7, PT                                            ?trans1
+/*0220*/ LOP3.LUT R0, R5, R4, RZ, 0x3c, !PT                                             ?WAIT5_END_GROUP
+/*0230*/ ISETP.GE.AND P1, PT, R0, RZ, PT                                                ?trans1
+/*0240*/ IADD3 R0, PT, PT, R26, 0x7f, RZ                                                ?WAIT6_END_GROUP
+/*0250*/ @P0 IADD3 R3, PT, PT, R3, 0x1, RZ                                                  ?trans1
+/*0260*/ ISETP.NE.AND P0, PT, R4, RZ, PT                                                ?WAIT4_END_GROUP
+/*0270*/ MOV R2, R3                                                                     ?trans1
+/*0280*/ SHF.R.S32.HI R3, RZ, 0x1f, R0                                                  ?WAIT4_END_GROUP
+/*0290*/ @!P1 IADD3 R2, PT, PT, -R2, RZ, RZ                                                  ?trans2
+/*02a0*/ LEA.HI R3, R3, R0, RZ, 0x7                                                     ?trans2
+/*02b0*/ @!P0 LOP3.LUT R2, RZ, R4, RZ, 0x33, !PT                                             ?WAIT5_END_GROUP
+/*02c0*/ IMAD.SHL.U32 R8, R2.reuse, 0x8, RZ                                             ?trans1
+/*02d0*/ IADD3 R2, PT, PT, -R2, RZ, RZ                                                  ?WAIT4_END_GROUP
+/*02e0*/ LEA.HI.SX32 R3, R3, -R8, 0x19                                                  ?trans1
+/*02f0*/ IMAD R10, R4, R2, R5                                                           ?WAIT4_END_GROUP
+/*0300*/ VIMNMX.S32 R9, R3, 0x8, PT                                                     ?trans1
+/*0310*/ IABS R4, R10                                                                   ?WAIT4_END_GROUP
+/*0320*/ IABS R7, R9                                                                    ?WAIT4_END_GROUP
+/*0330*/ I2F.RP R0, R7                                                 &wr=0x1          ?trans2
+/*0340*/ MUFU.RCP R0, R0                                               &req={1} &wr=0x1 ?trans2
+/*0350*/ IADD3 R3, PT, PT, R0, 0xffffffe, RZ                           &req={1}         ?WAIT6_END_GROUP
+/*0360*/ F2I.FTZ.U32.TRUNC.NTZ R3, R3                                  &wr=0x1          ?trans2
+/*0370*/ IADD3 R6, PT, PT, RZ, -R3, RZ                                 &req={1}         ?WAIT5_END_GROUP
+/*0380*/ MOV R2, R6                                                                     ?trans1
+/*0390*/ IABS R6, R9                                                                    ?WAIT4_END_GROUP
+/*03a0*/ IMAD R5, R2, R7, RZ                                                            ?trans1
+/*03b0*/ MOV R2, RZ                                                                     ?trans1
+/*03c0*/ IADD3 R0, PT, PT, RZ, -R6, RZ                                                  ?trans2
+/*03d0*/ I2F.RP R6, R13                                                &wr=0x1          ?trans2
+/*03e0*/ IMAD.HI.U32 R2, R3, R5, R2                                                     ?trans1
+/*03f0*/ MOV R3, R4                                                                     ?WAIT5_END_GROUP
+/*0400*/ IMAD.HI.U32 R2, R2, R3, RZ                                                     ?trans1
+/*0410*/ I2F.RP R4, R11                                                &wr=0x2          ?trans3
+/*0420*/ IMAD R0, R2, R0, R3                                                            ?trans1
+/*0430*/ LOP3.LUT R3, R10, R9, RZ, 0x3c, !PT                                            ?WAIT4_END_GROUP
+/*0440*/ ISETP.GT.U32.AND P1, PT, R7, R0, PT                                            ?trans1
+/*0450*/ MUFU.RCP R6, R6                                               &req={1} &wr=0x1 ?trans1
+/*0460*/ MUFU.RCP R4, R4                                               &req={2} &wr=0x2 ?trans11
+/*0470*/ @!P1 IADD3 R0, PT, PT, R0, -R7, RZ                                                  ?WAIT2_END_GROUP
+/*0480*/ @!P1 IADD3 R2, PT, PT, R2, 0x1, RZ                                                  ?trans1
+/*0490*/ ISETP.GE.AND P1, PT, R3, RZ, PT                                                ?trans2
+/*04a0*/ ISETP.GE.U32.AND P0, PT, R0, R7, PT                                            ?trans1
+/*04b0*/ IADD3 R7, PT, PT, R6, 0xffffffe, RZ                           &req={1}         ?trans1
+/*04c0*/ S2R R0, SR_TID.X                                              &wr=0x1          ?trans1
+/*04d0*/ MOV R6, RZ                                                                     ?WAIT4_END_GROUP
+/*04e0*/ F2I.FTZ.U32.TRUNC.NTZ R7, R7                                                   ?trans1
+/*04f0*/ IADD3 R5, PT, PT, R4, 0xffffffe, RZ                           &req={2}         ?WAIT5_END_GROUP
+/*0500*/ @P0 IADD3 R2, PT, PT, R2, 0x1, RZ                                                  ?trans1
+/*0510*/ ISETP.NE.AND P0, PT, R9, RZ, PT                                                ?trans1
+/*0520*/ F2I.FTZ.U32.TRUNC.NTZ R5, R5                                  &wr=0x2          ?trans3
+/*0530*/ MOV R15, R2                                                                    ?WAIT5_END_GROUP
+/*0540*/ @!P1 IADD3 R15, PT, PT, -R15, RZ, RZ                                                ?WAIT4_END_GROUP
+/*0550*/ @!P0 LOP3.LUT R15, RZ, R9, RZ, 0x33, !PT                                            ?trans2
+/*0560*/ IADD3 R4, PT, PT, RZ, -R5, RZ                                 &req={2}         ?trans2
+/*0570*/ IADD3 R2, PT, PT, -R15, RZ, RZ                                                 ?trans2
+/*0580*/ SHF.R.U32.HI R3, RZ, 0x3, R0                                  &req={1}         ?trans1
+/*0590*/ IMAD.SHL.U32 R42, R0.reuse, 0x10, RZ                                           ?trans1
+/*05a0*/ LOP3.LUT R134, R0, 0xf, RZ, 0xc0, !PT                                          ?trans1
+/*05b0*/ IMAD R2, R9, R2, R10                                                           ?trans1
+/*05c0*/ IADD3 R10, PT, PT, RZ, -R7, RZ                                                 ?trans1
+/*05d0*/ IMAD R9, R4, R11, RZ                                                           ?trans1
+/*05e0*/ MOV R4, RZ                                                                     ?trans1
+/*05f0*/ SHF.R.U32.HI R144, RZ, 0x4, R0                                                 ?WAIT2_END_GROUP
+/*0600*/ IADD3 R2, PT, PT, R8, R2, RZ                                                   ?trans2
+/*0610*/ SGXT.U32 R8, R3, 0x5                                                           ?trans1
+/*0620*/ IMAD.HI.U32 R5, R5, R9, R4                                                     ?trans1
+/*0630*/ LOP3.LUT R132, R0, 0x7, RZ, 0xc0, !PT                                          ?trans2
+/*0640*/ SGXT.U32 R144, R144, 0x4                                                       ?trans1
+/*0650*/ IMAD.SHL.U32 R3, R2, 0x80, RZ                                                  ?trans2
+/*0660*/ IMAD R2, R15, 0x10, R134                                                       ?trans1
+/*0670*/ LOP3.LUT R147, R144, 0x10, RZ, 0xfc, !PT                                       ?trans1
+/*0680*/ IMAD R9, R10, R13, RZ                                                          ?trans1
+/*0690*/ LOP3.LUT R8, R3, R8, RZ, 0xfc, !PT                                             ?trans1
+/*06a0*/ IMAD.SHL.U32 R2, R2, 0x8, RZ                                                   ?trans1
+/*06b0*/ LEA.HI R4, R0, R3, RZ, 0x1d                                                    ?trans1
+/*06c0*/ IMAD.HI.U32 R7, R7, R9, R6                                                     ?trans1
+/*06d0*/ LOP3.LUT R17, R8, 0x20, RZ, 0xfc, !PT                                          ?WAIT2_END_GROUP
+/*06e0*/ LOP3.LUT R20, R8, 0x40, RZ, 0xfc, !PT                                          ?trans1
+/*06f0*/ IMAD.SHL.U32 R133, R132, 0x8, RZ                                               ?trans1
+/*0700*/ IABS R12, R17                                                                  ?trans2
+/*0710*/ IADD3 R15, PT, PT, R4, 0x60, RZ                                                ?trans2
+/*0720*/ IABS R10, R8                                                                   ?trans2
+/*0730*/ IABS R18, R2                                                                   ?trans1
+/*0740*/ IMAD.HI.U32 R6, R5, R12, RZ                                                    ?trans1
+/*0750*/ IABS R14, R20                                                                  ?WAIT2_END_GROUP
+/*0760*/ IABS R16, R15                                                                  ?trans1
+/*0770*/ IMAD.HI.U32 R4, R5, R10, RZ                                                    ?trans1
+/*0780*/ IADD3 R6, PT, PT, -R6, RZ, RZ                                                  ?trans2
+/*0790*/ LOP3.LUT R145, R144, 0x20, RZ, 0xfc, !PT                                       ?trans1
+/*07a0*/ IMAD.HI.U32 R9, R7, R18, RZ                                                    ?trans1
+/*07b0*/ IADD3 R4, PT, PT, -R4, RZ, RZ                                                  ?trans2
+/*07c0*/ LOP3.LUT R135, R144, 0x30, RZ, 0xfc, !PT                                       ?trans1
+/*07d0*/ IMAD.HI.U32 R7, R5, R14, RZ                                                    ?trans1
+/*07e0*/ IADD3 R9, PT, PT, -R9, RZ, RZ                                                  ?WAIT3_END_GROUP
+/*07f0*/ IMAD.HI.U32 R5, R5, R16, RZ                                                    ?trans1
+/*0800*/ IADD3 R7, PT, PT, -R7, RZ, RZ                                                  ?WAIT3_END_GROUP
+/*0810*/ IMAD R6, R11, R6, R12                                                          ?trans1
+/*0820*/ IADD3 R5, PT, PT, -R5, RZ, RZ                                                  ?trans1
+/*0830*/ IMAD R4, R11, R4, R10                                                          ?trans2
+/*0840*/ IMAD R10, R13, R9, R18                                                         ?trans1
+/*0850*/ ISETP.GT.U32.AND P1, PT, R11.reuse, R6, PT                                     ?trans1
+/*0860*/ IMAD R9, R11.reuse, R5, R16                                                    ?trans1
+/*0870*/ ISETP.GT.U32.AND P0, PT, R11.reuse, R4, PT                                     ?trans1
+/*0880*/ IMAD R7, R11, R7, R14                                                          ?trans1
+/*0890*/ ISETP.GT.U32.AND P3, PT, R13, R10, PT                                          ?trans1
+/*08a0*/ LDC.64 R18, c[0x0][0x3a0]                                     &wr=0x1          ?trans1
+/*08b0*/ ISETP.GT.U32.AND P4, PT, R11.reuse, R9, PT                                     ?trans1
+/*08c0*/ LOP3.LUT R5, RZ, R26, RZ, 0x33, !PT                                            ?trans1
+/*08d0*/ ISETP.GT.U32.AND P2, PT, R11, R7, PT                                           ?WAIT5_END_GROUP
+/*08e0*/ @!P1 IADD3 R6, PT, PT, R6, -R11.reuse, RZ                                           ?trans1
+/*08f0*/ ISETP.GE.AND P1, PT, R8, RZ, PT                                                ?trans1
+/*0900*/ @!P0 IADD3 R4, PT, PT, R4, -R11, RZ                                                 ?trans2
+/*0910*/ @!P3 IADD3 R10, PT, PT, R10, -R13, RZ                                               ?trans1
+/*0920*/ ISETP.GT.U32.AND P3, PT, R11, R6, PT                                           ?trans1
+/*0930*/ @!P4 IADD3 R9, PT, PT, R9, -R11.reuse, RZ                                           ?trans1
+/*0940*/ ISETP.GT.U32.AND P4, PT, R11, R4, PT                                           ?trans1
+/*0950*/ @!P2 IADD3 R7, PT, PT, R7, -R11, RZ                                                 ?trans1
+/*0960*/ ISETP.GT.U32.AND P0, PT, R13, R10, PT                                          ?trans2
+/*0970*/ ISETP.GT.U32.AND P6, PT, R11, R9, PT                                           ?trans1
+/*0980*/ ISETP.GE.AND P2, PT, R17, RZ, PT                                               ?trans1
+/*0990*/ ISETP.GT.U32.AND P5, PT, R11, R7, PT                                           ?trans1
+/*09a0*/ IADD3 R40, PT, PT, R18, 0x3f, RZ                              &req={1}         ?WAIT2_END_GROUP
+/*09b0*/ IADD3 R30, PT, PT, R18, -0x40, RZ                                              ?trans2
+/*09c0*/ @!P3 IADD3 R6, PT, PT, R6, -R11.reuse, RZ                                           ?trans1
+/*09d0*/ ISETP.GE.AND P3, PT, R20, RZ, PT                                               ?trans1
+/*09e0*/ @!P4 IADD3 R4, PT, PT, R4, -R11, RZ                                                 ?trans1
+/*09f0*/ ISETP.GE.AND P4, PT, R15, RZ, PT                                               ?trans1
+/*0a00*/ @!P0 IADD3 R10, PT, PT, R10, -R13, RZ                                               ?trans2
+/*0a10*/ @!P6 IADD3 R9, PT, PT, R9, -R11, RZ                                                 ?trans1
+/*0a20*/ ISETP.GT.AND P0, PT, R40, 0x3f, PT                                             ?trans1
+/*0a30*/ @!P1 IADD3 R4, PT, PT, -R4, RZ, RZ                                                  ?WAIT2_END_GROUP
+/*0a40*/ @!P5 IADD3 R7, PT, PT, R7, -R11, RZ                                                 ?trans1
+/*0a50*/ ISETP.NE.AND P5, PT, R26, RZ, PT                                               ?trans1
+/*0a60*/ @!P2 IADD3 R6, PT, PT, -R6, RZ, RZ                                                  ?trans1
+/*0a70*/ SEL R28, RZ, 0x10, !P0                                                         ?trans1
+/*0a80*/ ISETP.GE.AND P6, PT, R144, R18, PT                                             ?trans1
+/*0a90*/ @!P3 IADD3 R7, PT, PT, -R7, RZ, RZ                                                  ?trans1
+/*0aa0*/ SEL R4, R5, R4, !P5                                                            ?trans1
+/*0ab0*/ @!P4 IADD3 R9, PT, PT, -R9, RZ, RZ                                                  ?trans1
+/*0ac0*/ SEL R6, R5, R6, !P5                                                            ?trans1
+/*0ad0*/ ISETP.GE.AND P1, PT, R133, R18, PT                                             ?trans1
+/*0ae0*/ SEL R8, R5.reuse, R7, !P5                                                      ?trans1
+/*0af0*/ SEL R13, R28, RZ, !P6                                                          ?trans1
+/*0b00*/ SEL R12, R5, R9, !P5                                                           ?trans1
+/*0b10*/ IMAD R44, R4, R19.reuse, RZ                                                    ?trans1
+/*0b20*/ SEL R11, R28, RZ, !P1                                                          ?trans1
+/*0b30*/ IMAD R47, R6, R19.reuse, RZ                                                    ?trans1
+/*0b40*/ LOP3.LUT R7, R42, 0xff0, RZ, 0xc0, !PT                                         ?trans1
+/*0b50*/ IMAD R49, R8, R19.reuse, RZ                                                    ?trans1
+/*0b60*/ ISETP.NE.U32.AND P1, PT, R13, RZ, PT                                           ?trans1
+/*0b70*/ IMAD.SHL.U32 R4, R0, 0x2, RZ                                                   ?trans1
+/*0b80*/ ISETP.GE.AND P3, PT, R2, RZ, PT                                                ?trans1
+/*0b90*/ IMAD R46, R12, R19, RZ                                                         ?trans1
+/*0ba0*/ ISETP.NE.AND P4, PT, R27, RZ, PT                                               ?trans1
+/*0bb0*/ IMAD.SHL.U32 R8, R44.reuse, 0x2, RZ                                            ?trans1
+/*0bc0*/ ISETP.NE.U32.AND P5, PT, R11, RZ, PT                                           ?trans1
+/*0bd0*/ IMAD.HI R9, R44, 0x2, RZ                                                       ?trans1
+/*0be0*/ LOP3.LUT R5, R7, 0x70, R0, 0x78, !PT                                           ?WAIT2_END_GROUP
+/*0bf0*/ LOP3.LUT R6, R7, 0x70, R4, 0x78, !PT                                           ?trans1
+/*0c00*/ IMAD.SHL.U32 R12, R47.reuse, 0x2, RZ                                           ?trans1
+/*0c10*/ MOV R45, R10                                                                   ?trans1
+/*0c20*/ IMAD.HI R13, R47, 0x2, RZ                                                      ?trans1
+/*0c30*/ IADD.64 R10, R8, UR12                                         &req={4}         ?WAIT3_END_GROUP
+/*0c40*/ IADD3 R43, PT, PT, R6, UR5, RZ                                                 ?trans1
+/*0c50*/ IMAD.SHL.U32 R14, R49, 0x2, RZ                                                 ?trans1
+/*0c60*/ IADD.64 R12, R12, UR12                                                         ?trans2
+/*0c70*/ IMAD.HI R15, R49, 0x2, RZ                                                      ?trans1
+/*0c80*/ @!P3 IADD3 R45, PT, PT, -R45, RZ, RZ                                                ?trans2
+/*0c90*/ @!P4 LOP3.LUT R45, RZ, R27, RZ, 0x33, !PT                                           ?trans1
+/*0ca0*/ IMAD.SHL.U32 R16, R46, 0x2, RZ                                                 ?trans1
+/*0cb0*/ IADD.64 R14, R14, UR12                                                         ?trans2
+/*0cc0*/ IMAD.HI R17, R46, 0x2, RZ                                                      ?trans1
+/*0cd0*/ ISETP.GE.AND P2, PT, R144.reuse, R30, PT                                       ?trans1
+/*0ce0*/ ISETP.GE.AND P3, PT, R147, R18, PT                                             ?trans1
+/*0cf0*/ ISETP.GE.AND P6, PT, R133, R30, PT                                             ?trans1
+/*0d00*/ IMAD R7, R144, R41, RZ                                                         ?trans1
+/*0d10*/ IADD.64 R16, R16, UR12                                                         ?WAIT2_END_GROUP
+/*0d20*/ IMAD.WIDE.U32 R20, R133, 0x2, R10                                              ?trans1
+/*0d30*/ ISETP.GE.AND P4, PT, R145, R18, PT                                             ?WAIT3_END_GROUP
+/*0d40*/ IMAD.SHL.U32 R8, R7.reuse, 0x2, RZ                                             ?trans1
+/*0d50*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*0d60*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*0d70*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*0d80*/ LDGSTS.E.BYPASS.128 [R43], desc[UR10][R20.64], P5             &req={5}         ?trans1
+/*0d90*/ IMAD.HI R9, R7, 0x2, RZ                                                        ?WAIT4_END_GROUP
+/*0da0*/ IMAD.WIDE.U32 R22, R133, 0x2, R12                                              ?trans1
+/*0db0*/ IADD.64 R10, R8, UR14                                                          ?trans2
+/*0dc0*/ SEL R12, R28.reuse, RZ, !P3                                                    ?trans1
+/*0dd0*/ IMAD.WIDE.U32 R24, R133.reuse, 0x2, R14                                        ?trans1
+/*0de0*/ LDGSTS.E.BYPASS.128 [R43+0x1000], desc[UR10][R22.64], P5                       ?trans1
+/*0df0*/ SEL R14, RZ, 0x10, P6                                                          ?trans1
+/*0e00*/ SEL R13, R28, RZ, !P4                                                          ?trans1
+/*0e10*/ IMAD.WIDE.U32 R16, R133, 0x2, R16                                              ?trans1
+/*0e20*/ LDGSTS.E.BYPASS.128 [R43+0x2000], desc[UR10][R24.64], P5                       ?trans1
+/*0e30*/ ISETP.GE.AND P3, PT, R147, R30, PT                                             ?trans1
+/*0e40*/ ISETP.NE.U32.AND P6, PT, R12, RZ, PT                                           ?trans1
+/*0e50*/ IMAD.WIDE R32, R45, 0x2, R10                                                   ?trans1
+/*0e60*/ LDGSTS.E.BYPASS.128 [R43+0x3000], desc[UR10][R16.64], P5                       ?trans1
+/*0e70*/ ISETP.GE.AND P5, PT, R135, R18, PT                                             ?trans1
+/*0e80*/ SEL R10, RZ, 0x10, P2                                                          ?trans1
+/*0e90*/ ISETP.GT.AND P2, PT, R40, 0x7f, PT                                             ?trans1
+/*0ea0*/ IMAD R19, R41, 0x10, R7                                                        ?trans1
+/*0eb0*/ IADD3 R9, PT, PT, R5, UR5, RZ                                                  ?trans1
+/*0ec0*/ SEL R28, R28, RZ, !P5                                                          ?trans1
+/*0ed0*/ ISETP.GE.AND P5, PT, R135, R30.reuse, PT                                       ?trans1
+/*0ee0*/ SEL R12, R10, RZ, P2                                                           ?trans1
+/*0ef0*/ IMAD R38, R41, 0x10, R19                                                       ?trans1
+/*0f00*/ ISETP.GE.AND P4, PT, R145, R30, PT                                             ?trans1
+/*0f10*/ IMAD.SHL.U32 R10, R19.reuse, 0x2, RZ                                           ?trans1
+/*0f20*/ SEL R14, R14, RZ, P2                                                           ?trans1
+/*0f30*/ IMAD.HI R11, R19, 0x2, RZ                                                      ?trans1
+/*0f40*/ LDGDEPBAR                                                     &wr=0x0          ?trans1
+/*0f50*/ SEL R30, RZ, 0x10, P3                                                          ?trans1
+/*0f60*/ ISETP.NE.U32.AND P3, PT, R28, RZ, PT                                           ?trans1
+/*0f70*/ IMAD R39, R41, 0x10, R38                                                       ?trans1
+/*0f80*/ LDGSTS.E.BYPASS.128 [R9+0x8000], desc[UR10][R32.64], P1       &rd=0x1          ?trans1
+/*0f90*/ SEL R37, RZ, 0x10, P5                                                          ?trans1
+/*0fa0*/ ISETP.NE.U32.AND P1, PT, R13, RZ, PT                                           ?trans1
+/*0fb0*/ SEL R36, RZ, 0x10, P4                                                          ?trans1
+/*0fc0*/ ISETP.NE.U32.AND P5, PT, R12, RZ, PT                                           ?trans1
+/*0fd0*/ IADD.64 R28, R10, UR14                                                         ?WAIT2_END_GROUP
+/*0fe0*/ ISETP.NE.U32.AND P4, PT, R14, RZ, PT                                           ?trans1
+/*0ff0*/ IMAD.SHL.U32 R12, R38, 0x2, RZ                                                 ?trans1
+/*1000*/ SEL R11, R30, RZ, P2                                                           ?trans1
+/*1010*/ IMAD.HI R13, R38, 0x2, RZ                                                      ?trans1
+/*1020*/ SEL R36, R36, RZ, P2                                                           ?trans1
+/*1030*/ SEL R37, R37, RZ, P2                                                           ?trans2
+/*1040*/ IMAD.SHL.U32 R14, R39, 0x2, RZ                                                 ?trans1
+/*1050*/ IADD.64 R30, R12, UR14                                                         ?trans2
+/*1060*/ IMAD.HI R15, R39, 0x2, RZ                                                      ?trans1
+/*1070*/ ISETP.NE.U32.AND P2, PT, R11, RZ, PT                                           ?WAIT3_END_GROUP
+/*1080*/ IMAD.WIDE R34, R45, 0x2, R28                                                   ?trans1
+/*1090*/ IADD.64 R28, R14, UR14                                                         ?WAIT3_END_GROUP
+/*10a0*/ IMAD.WIDE R30, R45, 0x2, R30                                                   ?trans1
+/*10b0*/ LDGSTS.E.BYPASS.128 [R9+0x9000], desc[UR10][R34.64], P6       &rd=0x2          ?trans1
+/*10c0*/ ISETP.NE.U32.AND P6, PT, R37, RZ, PT                                           ?trans2
+/*10d0*/ IMAD.WIDE R28, R45, 0x2, R28                                                   ?trans1
+/*10e0*/ LDGSTS.E.BYPASS.128 [R9+0xa000], desc[UR10][R30.64], P1       &rd=0x3          ?trans1
+/*10f0*/ ISETP.NE.U32.AND P1, PT, R36, RZ, PT                                           ?trans2
+/*1100*/ IMAD.SHL.U32 R41, R41, 0x40, RZ                                                ?trans1
+/*1110*/ LDGSTS.E.BYPASS.128 [R9+0xb000], desc[UR10][R28.64], P3       &rd=0x4          ?trans3
+/*1120*/ IMAD.WIDE R32, R41.reuse, 0x2, R32                            &req={1}         ?trans1
+/*1130*/ LDGDEPBAR                                                     &wr=0x0          ?trans3
+/*1140*/ IMAD.WIDE R34, R41.reuse, 0x2, R34                            &req={2}         ?trans1
+/*1150*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans3
+/*1160*/ IMAD.WIDE R30, R41, 0x2, R30                                  &req={3}         ?WAIT4_END_GROUP
+/*1170*/ IMAD.WIDE R36, R41, 0x2, R28                                                   ?trans1
+/*1180*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*1190*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*11a0*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*11b0*/ LDGSTS.E.BYPASS.128 [R43+0x4000], desc[UR10][R20.64+0x80], P4 &rd=0x4          ?trans4
+/*11c0*/ LDGSTS.E.BYPASS.128 [R43+0x5000], desc[UR10][R22.64+0x80], P4 &rd=0x4          ?trans4
+/*11d0*/ LDGSTS.E.BYPASS.128 [R43+0x6000], desc[UR10][R24.64+0x80], P4 &rd=0x4          ?trans4
+/*11e0*/ LDGSTS.E.BYPASS.128 [R43+0x7000], desc[UR10][R16.64+0x80], P4 &rd=0x4          ?trans4
+/*11f0*/ LDGDEPBAR                                                     &wr=0x0          ?trans4
+/*1200*/ LDGSTS.E.BYPASS.128 [R9+0xc000], desc[UR10][R32.64], P5       &rd=0x4          ?trans4
+/*1210*/ LDGSTS.E.BYPASS.128 [R9+0xd000], desc[UR10][R34.64], P2       &rd=0x4          ?trans4
+/*1220*/ LDGSTS.E.BYPASS.128 [R9+0xe000], desc[UR10][R30.64], P1       &rd=0x4          ?trans4
+/*1230*/ LDGSTS.E.BYPASS.128 [R9+0xf000], desc[UR10][R36.64], P6       &rd=0x4          ?trans4
+/*1240*/ LDGDEPBAR                                                     &wr=0x0          ?trans1
+/*1250*/ @P0 BRA 0x13a0                                                                     ?trans5
+/*1260*/ SHF.R.U32.HI R7, RZ, 0x1, R0                                                   ?trans1
+/*1270*/ IMAD.SHL.U32 R16, R132, 0x10, RZ                              &req={4}         ?trans1
+/*1280*/ CS2R R72, SRZ                                                                  ?trans1
+/*1290*/ CS2R R74, SRZ                                                                  ?trans1
+/*12a0*/ CS2R R44, SRZ                                                                  ?trans1
+/*12b0*/ CS2R R46, SRZ                                                                  ?trans1
+/*12c0*/ CS2R R52, SRZ                                                                  ?trans1
+/*12d0*/ CS2R R54, SRZ                                                                  ?trans1
+/*12e0*/ CS2R R60, SRZ                                                                  ?trans1
+/*12f0*/ CS2R R62, SRZ                                                                  ?trans1
+/*1300*/ CS2R R68, SRZ                                                                  ?trans1
+/*1310*/ CS2R R70, SRZ                                                                  ?trans1
+/*1320*/ CS2R R104, SRZ                                                                 ?trans1
+/*1330*/ CS2R R106, SRZ                                                                 ?trans1
+/*1340*/ CS2R R124, SRZ                                                                 ?trans1
+/*1350*/ CS2R R126, SRZ                                                                 ?trans1
+/*1360*/ CS2R R112, SRZ                                                                 ?trans1
+/*1370*/ CS2R R114, SRZ                                                                 ?trans1
+/*1380*/ LOP3.LUT R7, R7, 0x30, RZ, 0xc0, !PT                                           ?trans1
+/*1390*/ BRA 0x2690                                                                     ?trans6
+/*13a0*/ SHF.R.S32.HI R16, RZ, 0x1f, R7                                &req={4}         ?trans1
+/*13b0*/ IMAD.SHL.U32 R160, R45, 0x2, RZ                                                ?trans1
+/*13c0*/ SHF.R.S32.HI R20, RZ, 0x1f, R19                                                ?trans1
+/*13d0*/ CS2R R84, SRZ                                                                  ?trans1
+/*13e0*/ SHF.L.U64.HI R9, R7, 0x1, R16                                                  ?trans1
+/*13f0*/ CS2R R86, SRZ                                                                  ?trans1
+/*1400*/ SHF.R.S32.HI R7, RZ, 0x1f, R40                                                 ?trans1
+/*1410*/ CS2R R72, SRZ                                                                  ?trans1
+/*1420*/ SHF.L.U64.HI R11, R19, 0x1, R20                                                ?trans1
+/*1430*/ CS2R R74, SRZ                                                                  ?trans1
+/*1440*/ SHF.R.S32.HI R17, RZ, 0x1f, R46                                                ?trans1
+/*1450*/ CS2R R76, SRZ                                                                  ?trans1
+/*1460*/ LEA R150, P0, R46.reuse, 0x100, 0x1                                            ?trans1
+/*1470*/ CS2R R78, SRZ                                                                  ?trans1
+/*1480*/ SHF.R.S32.HI R16, RZ, 0x1f, R49                                                ?trans1
+/*1490*/ CS2R R50, SRZ                                                                  ?trans1
+/*14a0*/ LEA R152, P1, R49, 0x100, 0x1                                                  ?trans1
+/*14b0*/ CS2R R52, SRZ                                                                  ?trans1
+/*14c0*/ SHF.R.S32.HI R20, RZ, 0x1f, R45                                                ?trans1
+/*14d0*/ CS2R R54, SRZ                                                                  ?trans1
+/*14e0*/ LEA.HI R19, R7, R40, RZ, 0x6                                                   ?trans1
+/*14f0*/ CS2R R56, SRZ                                                                  ?trans1
+/*1500*/ LEA.HI.X R151, R46, RZ, R17, 0x1, P0                                           ?trans1
+/*1510*/ IMAD.HI.U32 R17, R132, 0x10, RZ                                                ?trans1
+/*1520*/ SHF.R.S32.HI R7, RZ, 0x1f, R44                                                 ?trans1
+/*1530*/ CS2R R58, SRZ                                                                  ?trans1
+/*1540*/ LEA R156, P2, R44, 0x100, 0x1                                                  ?trans1
+/*1550*/ CS2R R60, SRZ                                                                  ?trans1
+/*1560*/ LEA.HI.X R153, R49, RZ, R16, 0x1, P1                                           ?trans1
+/*1570*/ IMAD.SHL.U32 R16, R132, 0x10, RZ                                               ?trans1
+/*1580*/ SHF.L.U64.HI R21, R45, 0x1, R20                                                ?trans1
+/*1590*/ CS2R R48, SRZ                                                                  ?trans1
+/*15a0*/ SHF.R.S32.HI R148, RZ, 0x1f, R41                                               ?trans1
+/*15b0*/ CS2R R62, SRZ                                                                  ?trans1
+/*15c0*/ LEA R160, P0, R41, R160, 0x2                                                   ?trans1
+/*15d0*/ IADD.64 R158, R16, UR12                                                        ?WAIT3_END_GROUP
+/*15e0*/ IADD3 R18, PT, PT, R18, -0x80, RZ                                              ?trans2
+/*15f0*/ SHF.R.S32.HI R20, RZ, 0x1f, R47                                                ?trans1
+/*1600*/ CS2R R64, SRZ                                                                  ?trans1
+/*1610*/ LEA R154, P1, R47, 0x100, 0x1                                                  ?trans1
+/*1620*/ CS2R R66, SRZ                                                                  ?trans1
+/*1630*/ LEA.HI.X R157, R44, RZ, R7, 0x1, P2                                            ?trans1
+/*1640*/ CS2R R44, SRZ                                                                  ?trans1
+/*1650*/ LEA.HI.X R161, R41, R21, R148, 0x2, P0                                         ?trans1
+/*1660*/ IMAD.SHL.U32 R21, R0, 0x100, RZ                                                ?trans1
+/*1670*/ LOP3.LUT R7, R42, 0x870, RZ, 0xc0, !PT                                         ?trans1
+/*1680*/ CS2R R68, SRZ                                                                  ?trans1
+/*1690*/ SHF.R.S32.HI R22, RZ, 0x1f, R39                                                ?trans1
+/*16a0*/ IADD.64 R160, R160, UR14                                                       ?WAIT2_END_GROUP
+/*16b0*/ IMAD R17, R134, 0x80, R7                                                       ?trans1
+/*16c0*/ LEA.HI.X R155, R47, RZ, R20, 0x1, P1                                           ?trans1
+/*16d0*/ CS2R R46, SRZ                                                                  ?trans1
+/*16e0*/ SHF.R.U32.HI R20, RZ, 0x1, R0                                                  ?trans1
+/*16f0*/ CS2R R70, SRZ                                                                  ?trans1
+/*1700*/ SHF.L.U64.HI R15, R39, 0x1, R22                                                ?trans1
+/*1710*/ CS2R R96, SRZ                                                                  ?trans1
+/*1720*/ LOP3.LUT R7, R20, 0x30, RZ, 0xc0, !PT                                          ?trans1
+/*1730*/ CS2R R98, SRZ                                                                  ?trans1
+/*1740*/ LOP3.LUT R22, R16, 0x1f00, R21, 0xf8, !PT                                      ?trans1
+/*1750*/ CS2R R104, SRZ                                                                 ?trans1
+/*1760*/ SHF.R.S32.HI R19, RZ, 0x6, R19                                                 ?trans1
+/*1770*/ CS2R R106, SRZ                                                                 ?trans1
+/*1780*/ SHF.R.S32.HI R13, RZ, 0x1f, R38                                                ?trans1
+/*1790*/ CS2R R128, SRZ                                                                 ?trans1
+/*17a0*/ LOP3.LUT R20, R17, 0x10, R0, 0x78, !PT                                         ?trans1
+/*17b0*/ CS2R R130, SRZ                                                                 ?trans1
+/*17c0*/ LOP3.LUT R22, R22, R7, RZ, 0x3c, !PT                                           ?trans1
+/*17d0*/ CS2R R124, SRZ                                                                 ?trans1
+/*17e0*/ SHF.L.U64.HI R149, R41.reuse, 0x1, R148                                        ?trans1
+/*17f0*/ IMAD.SHL.U32 R148, R41, 0x2, RZ                                                ?trans1
+/*1800*/ SHF.L.U64.HI R13, R38, 0x1, R13                                                ?trans1
+/*1810*/ CS2R R126, SRZ                                                                 ?trans1
+/*1820*/ CS2R R120, SRZ                                                                 ?trans1
+/*1830*/ CS2R R122, SRZ                                                                 ?trans1
+/*1840*/ CS2R R112, SRZ                                                                 ?trans1
+/*1850*/ CS2R R114, SRZ                                                                 ?trans1
+/*1860*/ IADD3 R23, PT, PT, R19, -0x2, RZ                                               ?WAIT2_END_GROUP
+/*1870*/ LOP3.LUT R24, R20.reuse, 0x20, RZ, 0x3c, !PT                                   ?trans1
+/*1880*/ UMOV UR4, URZ                                                                  ?trans1
+/*1890*/ LOP3.LUT R25, R20.reuse, 0x40, RZ, 0x3c, !PT                                   ?trans1
+/*18a0*/ UMOV UR6, 0x1                                                                  ?trans1
+/*18b0*/ LOP3.LUT R21, R20, 0x60, RZ, 0x3c, !PT                                         ?trans1
+/*18c0*/ UMOV UR7, 0xffffffff                                                           ?trans1
+/*18d0*/ LOP3.LUT R17, R22, 0x40, RZ, 0x3c, !PT                                         ?WAIT7_END_GROUP
+/*18e0*/ DEPBAR.LE SB0, 0x2                                                             ?WAIT4_END_GROUP
+/*18f0*/ UIADD3 UR7, UPT, UPT, UR7, 0x1, URZ                                            ?trans1
+/*1900*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans1
+/*1910*/ ISETP.GE.AND P3, PT, R147, R18.reuse, PT                                       ?trans1
+/*1920*/ ISETP.GE.AND P1, PT, R133, R18.reuse, PT                                       ?trans1
+/*1930*/ UISETP.GT.AND UP0, UPT, UR7, 0x1, UPT                                          ?trans1
+/*1940*/ ISETP.LE.AND P0, PT, R23, UR4, PT                                              ?trans1
+/*1950*/ ISETP.GE.AND P2, PT, R144, R18.reuse, PT                                       ?trans1
+/*1960*/ UIADD3 UR6, UPT, UPT, UR6, 0x1, URZ                                            ?trans1
+/*1970*/ USEL UR7, UR7, URZ, !UP0                                                       ?trans1
+/*1980*/ ISETP.GE.AND P4, PT, R145, R18, PT                                             ?trans1
+/*1990*/ UIADD3 UR4, UPT, UPT, UR4, 0x1, URZ                                            ?trans1
+/*19a0*/ UISETP.GT.AND UP0, UPT, UR6, 0x1, UPT                                          ?trans1
+/*19b0*/ ULEA UR8, UR7, UR5, 0xe                                                        ?WAIT3_END_GROUP
+/*19c0*/ USEL UR6, UR6, URZ, !UP0                                                       ?WAIT6_END_GROUP
+/*19d0*/ LDSM.16.M88.4 R32, [R20+UR8]                                                   ?trans4
+/*19e0*/ LDSM.16.MT88.4 R88, [R22+UR8+0x8000]                          &wr=0x1          ?trans4
+/*19f0*/ LDSM.16.MT88.4 R100, [R22+UR8+0x8080]                         &wr=0x2          ?trans4
+/*1a00*/ LDSM.16.MT88.4 R80, [R17+UR8+0x8000]                          &wr=0x3          ?trans4
+/*1a10*/ LDSM.16.MT88.4 R92, [R17+UR8+0x8080]                          &wr=0x4          ?trans4
+/*1a20*/ LDSM.16.M88.4 R28, [R20+UR8+0x1000]                           &wr=0x5          ?trans4
+/*1a30*/ LDSM.16.M88.4 R36, [R20+UR8+0x2000]                           &wr=0x3          ?trans4
+/*1a40*/ LDSM.16.M88.4 R116, [R20+UR8+0x3000]                          &wr=0x3          ?trans4
+/*1a50*/ LDSM.16.M88.4 R40, [R24+UR8]                                  &wr=0x3          ?trans4
+/*1a60*/ LDSM.16.M88.4 R140, [R24+UR8+0x3000]                                           ?trans4
+/*1a70*/ LDSM.16.M88.4 R108, [R25+UR8+0x2000]                                           ?trans1
+/*1a80*/ HMMA.16816.F32.BF16 R84, R32, R88, R84                        &req={1}         ?trans3
+/*1a90*/ LDSM.16.M88.4 R136, [R25+UR8]                                                  ?WAIT13_END_GROUP
+/*1aa0*/ HMMA.16816.F32.BF16 R76, R32, R100, R76                       &req={2}         ?WAIT15_END_GROUP
+/*1ab0*/ NOP                                                                            ?trans1
+/*1ac0*/ HMMA.16816.F32.BF16 R72, R32, R80, R72                        &req={3}         ?WAIT15_END_GROUP
+/*1ad0*/ NOP                                                                            ?trans1
+/*1ae0*/ HMMA.16816.F32.BF16 R44, R32, R92, R44                        &req={4}         ?trans1
+/*1af0*/ LDSM.16.M88.4 R32, [R24+UR8+0x1000]                           &wr=0x1          ?WAIT15_END_GROUP
+/*1b00*/ HMMA.16816.F32.BF16 R48, R28, R88, R48                        &req={5}         ?WAIT15_END_GROUP
+/*1b10*/ NOP                                                                            ?trans1
+/*1b20*/ HMMA.16816.F32.BF16 R52, R28, R80, R52                                         ?WAIT15_END_GROUP
+/*1b30*/ NOP                                                                            ?trans1
+/*1b40*/ HMMA.16816.F32.BF16 R56, R28, R100, R56                                        ?WAIT15_END_GROUP
+/*1b50*/ NOP                                                                            ?trans1
+/*1b60*/ HMMA.16816.F32.BF16 R60, R28, R92, R60                                         ?trans1
+/*1b70*/ LDSM.16.M88.4 R28, [R24+UR8+0x2000]                           &wr=0x2          ?WAIT15_END_GROUP
+/*1b80*/ HMMA.16816.F32.BF16 R64, R36, R88, R64                                         ?WAIT15_END_GROUP
+/*1b90*/ NOP                                                                            ?trans1
+/*1ba0*/ HMMA.16816.F32.BF16 R68, R36, R80, R68                                         ?WAIT15_END_GROUP
+/*1bb0*/ NOP                                                                            ?trans1
+/*1bc0*/ HMMA.16816.F32.BF16 R96, R36, R100, R96                                        ?WAIT15_END_GROUP
+/*1bd0*/ NOP                                                                            ?trans1
+/*1be0*/ HMMA.16816.F32.BF16 R104, R36, R92, R104                                       ?trans1
+/*1bf0*/ LDSM.16.MT88.4 R36, [R22+UR8+0xa080]                                           ?WAIT15_END_GROUP
+/*1c00*/ HMMA.16816.F32.BF16 R124, R116, R80, R124                                      ?WAIT15_END_GROUP
+/*1c10*/ NOP                                                                            ?trans1
+/*1c20*/ HMMA.16816.F32.BF16 R128, R116, R88, R128                                      ?WAIT15_END_GROUP
+/*1c30*/ NOP                                                                            ?trans1
+/*1c40*/ HMMA.16816.F32.BF16 R120, R116, R100, R120                                     ?WAIT15_END_GROUP
+/*1c50*/ NOP                                                                            ?trans1
+/*1c60*/ HMMA.16816.F32.BF16 R116, R116, R92, R112                                      ?trans1
+/*1c70*/ LDSM.16.M88.4 R112, [R25+UR8+0x1000]                                           ?WAIT15_END_GROUP
+/*1c80*/ HMMA.16816.F32.BF16 R84, R40, R90, R84                                         ?WAIT15_END_GROUP
+/*1c90*/ NOP                                                                            ?trans1
+/*1ca0*/ HMMA.16816.F32.BF16 R76, R40, R102, R76                                        ?WAIT15_END_GROUP
+/*1cb0*/ NOP                                                                            ?trans1
+/*1cc0*/ HMMA.16816.F32.BF16 R72, R40, R82, R72                                         ?WAIT15_END_GROUP
+/*1cd0*/ NOP                                                                            ?trans1
+/*1ce0*/ HMMA.16816.F32.BF16 R44, R40, R94, R44                                         ?trans1
+/*1cf0*/ LDSM.16.MT88.4 R40, [R17+UR8+0xa080]                                           ?WAIT15_END_GROUP
+/*1d00*/ HMMA.16816.F32.BF16 R48, R32, R90, R48                        &req={1}         ?WAIT15_END_GROUP
+/*1d10*/ NOP                                                                            ?trans1
+/*1d20*/ HMMA.16816.F32.BF16 R52, R32, R82, R52                                         ?WAIT15_END_GROUP
+/*1d30*/ NOP                                                                            ?trans1
+/*1d40*/ HMMA.16816.F32.BF16 R56, R32, R102, R56                                        ?WAIT15_END_GROUP
+/*1d50*/ NOP                                                                            ?trans1
+/*1d60*/ HMMA.16816.F32.BF16 R60, R32, R94, R60                                         ?trans1
+/*1d70*/ LDSM.16.MT88.4 R32, [R17+UR8+0xa000]                                           ?WAIT15_END_GROUP
+/*1d80*/ HMMA.16816.F32.BF16 R64, R28, R90, R64                        &req={2}         ?WAIT15_END_GROUP
+/*1d90*/ NOP                                                                            ?trans1
+/*1da0*/ HMMA.16816.F32.BF16 R68, R28, R82, R68                                         ?WAIT15_END_GROUP
+/*1db0*/ NOP                                                                            ?trans1
+/*1dc0*/ HMMA.16816.F32.BF16 R96, R28, R102, R96                                        ?WAIT15_END_GROUP
+/*1dd0*/ NOP                                                                            ?trans1
+/*1de0*/ HMMA.16816.F32.BF16 R104, R28, R94, R104                                       ?trans1
+/*1df0*/ LDSM.16.MT88.4 R28, [R22+UR8+0xa000]                          &wr=0x1          ?WAIT15_END_GROUP
+/*1e00*/ HMMA.16816.F32.BF16 R80, R140, R82, R124                                       ?trans1
+/*1e10*/ LDSM.16.M88.4 R124, [R25+UR8+0x3000]                          &wr=0x2          ?WAIT15_END_GROUP
+/*1e20*/ HMMA.16816.F32.BF16 R88, R140, R90, R128                                       ?WAIT15_END_GROUP
+/*1e30*/ NOP                                                                            ?trans1
+/*1e40*/ HMMA.16816.F32.BF16 R100, R140, R102, R120                                     ?trans1
+/*1e50*/ LDSM.16.M88.4 R120, [R21+UR8]                                 &wr=0x3          ?WAIT15_END_GROUP
+/*1e60*/ HMMA.16816.F32.BF16 R92, R140, R94, R116                                       ?trans1
+/*1e70*/ LDSM.16.M88.4 R116, [R21+UR8+0x1000]                          &wr=0x4          ?WAIT15_END_GROUP
+/*1e80*/ HMMA.16816.F32.BF16 R48, R112, R28, R48                       &req={1}         ?WAIT15_END_GROUP
+/*1e90*/ NOP                                                                            ?trans1
+/*1ea0*/ HMMA.16816.F32.BF16 R52, R112, R32, R52                                        ?WAIT15_END_GROUP
+/*1eb0*/ NOP                                                                            ?trans1
+/*1ec0*/ HMMA.16816.F32.BF16 R56, R112, R36, R56                                        ?WAIT15_END_GROUP
+/*1ed0*/ NOP                                                                            ?trans1
+/*1ee0*/ HMMA.16816.F32.BF16 R60, R112, R40, R60                                        ?trans1
+/*1ef0*/ LDSM.16.M88.4 R112, [R21+UR8+0x3000]                                           ?WAIT15_END_GROUP
+/*1f00*/ HMMA.16816.F32.BF16 R64, R108, R28, R64                                        ?WAIT15_END_GROUP
+/*1f10*/ NOP                                                                            ?trans1
+/*1f20*/ HMMA.16816.F32.BF16 R68, R108, R32, R68                                        ?WAIT15_END_GROUP
+/*1f30*/ NOP                                                                            ?trans1
+/*1f40*/ HMMA.16816.F32.BF16 R96, R108, R36, R96                                        ?WAIT15_END_GROUP
+/*1f50*/ NOP                                                                            ?trans1
+/*1f60*/ HMMA.16816.F32.BF16 R104, R108, R40, R104                                      ?trans1
+/*1f70*/ LDSM.16.M88.4 R108, [R21+UR8+0x2000]                          &wr=0x1          ?trans1
+/*1f80*/ ULEA UR8, UR6, UR5, 0xe                                                        ?WAIT14_END_GROUP
+/*1f90*/ HMMA.16816.F32.BF16 R84, R136, R28, R84                                        ?WAIT15_END_GROUP
+/*1fa0*/ NOP                                                                            ?trans1
+/*1fb0*/ HMMA.16816.F32.BF16 R88, R124, R28, R88                       &req={2}         ?trans8
+/*1fc0*/ SEL R28, RZ, 0x10, P1                                                          ?trans1
+/*1fd0*/ SEL R29, RZ, 0x10, P2                                                          ?trans1
+/*1fe0*/ ISETP.GE.AND P2, PT, R135, R18, PT                                             ?trans1
+/*1ff0*/ IADD3 R18, PT, PT, R18, -0x40, RZ                                              ?WAIT2_END_GROUP
+/*2000*/ SEL R28, R28, RZ, !P0                                                          ?trans1
+/*2010*/ SEL R29, R29, RZ, !P0                                                          ?trans2
+/*2020*/ HMMA.16816.F32.BF16 R72, R136, R32, R72                                        ?trans2
+/*2030*/ ISETP.NE.U32.AND P1, PT, R28, RZ, PT                                           ?WAIT14_END_GROUP
+/*2040*/ HMMA.16816.F32.BF16 R80, R124, R32, R80                                        ?trans8
+/*2050*/ IADD.64 R32, R158, R152                                                        ?WAIT8_END_GROUP
+/*2060*/ HMMA.16816.F32.BF16 R76, R136, R36, R76                                        ?WAIT15_END_GROUP
+/*2070*/ NOP                                                                            ?trans1
+/*2080*/ HMMA.16816.F32.BF16 R44, R136, R40, R44                                        ?WAIT15_END_GROUP
+/*2090*/ NOP                                                                            ?trans1
+/*20a0*/ HMMA.16816.F32.BF16 R100, R124, R36, R100                                      ?trans8
+/*20b0*/ IADD.64 R36, R160, R8                                                          ?WAIT8_END_GROUP
+/*20c0*/ HMMA.16816.F32.BF16 R92, R124, R40, R92                                        ?trans8
+/*20d0*/ IADD3 R41, PT, PT, R6, UR8, RZ                                                 ?WAIT8_END_GROUP
+/*20e0*/ HMMA.16816.F32.BF16 R84, R120, R30, R84                       &req={3}         ?WAIT15_END_GROUP
+/*20f0*/ NOP                                                                            ?trans1
+/*2100*/ HMMA.16816.F32.BF16 R48, R116, R30, R48                       &req={4}         ?WAIT15_END_GROUP
+/*2110*/ NOP                                                                            ?trans1
+/*2120*/ HMMA.16816.F32.BF16 R64, R108, R30, R64                       &req={1}         ?WAIT15_END_GROUP
+/*2130*/ NOP                                                                            ?trans1
+/*2140*/ HMMA.16816.F32.BF16 R128, R112, R30, R88                                       ?trans8
+/*2150*/ SEL R30, RZ, 0x10, P3                                                          ?trans1
+/*2160*/ SEL R31, RZ, 0x10, P4                                                          ?trans1
+/*2170*/ ISETP.NE.U32.AND P3, PT, R29, RZ, PT                                           ?trans1
+/*2180*/ IADD.64 R28, R158, R156                                                        ?WAIT2_END_GROUP
+/*2190*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans1
+/*21a0*/ SEL R30, R30, RZ, !P0                                                          ?trans1
+/*21b0*/ SEL R31, R31, RZ, !P0                                                          ?trans1
+/*21c0*/ HMMA.16816.F32.BF16 R72, R120, R34, R72                                        ?trans3
+/*21d0*/ ISETP.NE.U32.AND P4, PT, R30, RZ, PT                                           ?trans1
+/*21e0*/ SEL R30, RZ, 0x10, P2                                                          ?trans1
+/*21f0*/ ISETP.NE.U32.AND P5, PT, R31, RZ, PT                                           ?WAIT11_END_GROUP
+/*2200*/ HMMA.16816.F32.BF16 R52, R116, R34, R52                                        ?trans1
+/*2210*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*2220*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*2230*/ @!PT LDS RZ, [RZ]                                                                   ?trans1
+/*2240*/ LDGSTS.E.BYPASS.128 [R41], desc[UR10][R28.64], P1             &rd=0x1          ?WAIT15_END_GROUP
+/*2250*/ HMMA.16816.F32.BF16 R68, R108, R34, R68                                        ?trans1
+/*2260*/ IADD.64 R28, R160, R12                                        &req={1}         ?WAIT15_END_GROUP
+/*2270*/ HMMA.16816.F32.BF16 R124, R112, R34, R80                                       ?trans8
+/*2280*/ SEL R34, R30, RZ, !P0                                                          ?trans1
+/*2290*/ IADD.64 R30, R158, R154                                                        ?WAIT4_END_GROUP
+/*22a0*/ ISETP.NE.U32.AND P0, PT, R34, RZ, PT                                           ?trans1
+/*22b0*/ IADD.64 R34, R158.reuse, R150                                                  ?trans2
+/*22c0*/ HMMA.16816.F32.BF16 R76, R120, R38, R76                                        ?trans1
+/*22d0*/ LDGSTS.E.BYPASS.128 [R41+0x1000], desc[UR10][R30.64], P1      &rd=0x1          ?trans1
+/*22e0*/ IADD.64 R158, R158, 0x80                                                       ?WAIT3_END_GROUP
+/*22f0*/ LDGSTS.E.BYPASS.128 [R41+0x2000], desc[UR10][R32.64], P1      &rd=0x2          ?trans4
+/*2300*/ LDGSTS.E.BYPASS.128 [R41+0x3000], desc[UR10][R34.64], P1      &rd=0x2          ?trans1
+/*2310*/ IADD.64 R30, R160, R14                                        &req={1}         ?WAIT3_END_GROUP
+/*2320*/ LDGDEPBAR                                                     &wr=0x0          ?trans3
+/*2330*/ HMMA.16816.F32.BF16 R44, R120, R42, R44                                        ?WAIT15_END_GROUP
+/*2340*/ NOP                                                                            ?trans1
+/*2350*/ HMMA.16816.F32.BF16 R120, R112, R38, R100                                      ?WAIT15_END_GROUP
+/*2360*/ NOP                                                                            ?trans1
+/*2370*/ HMMA.16816.F32.BF16 R56, R116, R38, R56                                        ?WAIT15_END_GROUP
+/*2380*/ NOP                                                                            ?trans1
+/*2390*/ HMMA.16816.F32.BF16 R60, R116, R42, R60                                        ?WAIT15_END_GROUP
+/*23a0*/ NOP                                                                            ?trans1
+/*23b0*/ HMMA.16816.F32.BF16 R96, R108, R38, R96                                        ?trans8
+/*23c0*/ IADD.64 R38, R160.reuse, R10                                                   ?trans2
+/*23d0*/ IADD.64 R160, R160, R148                                                       ?WAIT6_END_GROUP
+/*23e0*/ HMMA.16816.F32.BF16 R104, R108, R42, R104                                      ?WAIT15_END_GROUP
+/*23f0*/ NOP                                                                            ?trans1
+/*2400*/ HMMA.16816.F32.BF16 R112, R112, R42, R92                                       ?trans8
+/*2410*/ IADD3 R43, PT, PT, R5, UR8, RZ                                                 ?WAIT5_END_GROUP
+/*2420*/ LDGSTS.E.BYPASS.128 [R43+0x8000], desc[UR10][R36.64], P3      &rd=0x2          ?trans4
+/*2430*/ LDGSTS.E.BYPASS.128 [R43+0x9000], desc[UR10][R38.64], P4      &rd=0x2          ?trans4
+/*2440*/ LDGSTS.E.BYPASS.128 [R43+0xa000], desc[UR10][R28.64], P5      &rd=0x2          ?trans4
+/*2450*/ LDGSTS.E.BYPASS.128 [R43+0xb000], desc[UR10][R30.64], P0      &rd=0x2          ?trans1
+/*2460*/ ISETP.NE.U32.AND P0, PT, R19, UR4, PT                                          ?WAIT3_END_GROUP
+/*2470*/ LDGDEPBAR                                                     &wr=0x0          ?trans10
+/*2480*/ @P0 BRA 0x18e0                                                    &req={2}         ?trans5
+/*2490*/ F2FP.BF16.F32.PACK_AB R115, R115, R114                                         ?trans2
+/*24a0*/ F2FP.BF16.F32.PACK_AB R127, R127, R126                                         ?trans2
+/*24b0*/ F2FP.BF16.F32.PACK_AB R107, R107, R106                                         ?trans2
+/*24c0*/ F2FP.BF16.F32.PACK_AB R71, R71, R70                                            ?trans2
+/*24d0*/ F2FP.BF16.F32.PACK_AB R63, R63, R62                                            ?trans2
+/*24e0*/ F2FP.BF16.F32.PACK_AB R55, R55, R54                                            ?WAIT2_END_GROUP
+/*24f0*/ F2FP.BF16.F32.PACK_AB R47, R47, R46                                            ?trans2
+/*2500*/ F2FP.BF16.F32.PACK_AB R75, R75, R74                                            ?trans2
+/*2510*/ F2FP.BF16.F32.PACK_AB R114, R113, R112                                         ?trans2
+/*2520*/ F2FP.BF16.F32.PACK_AB R126, R125, R124                                         ?trans2
+/*2530*/ F2FP.BF16.F32.PACK_AB R106, R105, R104                                         ?trans2
+/*2540*/ F2FP.BF16.F32.PACK_AB R70, R69, R68                                            ?WAIT2_END_GROUP
+/*2550*/ F2FP.BF16.F32.PACK_AB R62, R61, R60                                            ?trans2
+/*2560*/ F2FP.BF16.F32.PACK_AB R54, R53, R52                                            ?trans2
+/*2570*/ F2FP.BF16.F32.PACK_AB R46, R45, R44                                            ?trans2
+/*2580*/ F2FP.BF16.F32.PACK_AB R74, R73, R72                                            ?trans2
+/*2590*/ F2FP.BF16.F32.PACK_AB R113, R123, R122                                         ?trans2
+/*25a0*/ F2FP.BF16.F32.PACK_AB R112, R121, R120                                         ?WAIT2_END_GROUP
+/*25b0*/ F2FP.BF16.F32.PACK_AB R125, R131, R130                                         ?trans2
+/*25c0*/ F2FP.BF16.F32.PACK_AB R124, R129, R128                                         ?trans2
+/*25d0*/ F2FP.BF16.F32.PACK_AB R105, R99, R98                                           ?trans2
+/*25e0*/ F2FP.BF16.F32.PACK_AB R104, R97, R96                                           ?trans2
+/*25f0*/ F2FP.BF16.F32.PACK_AB R69, R67, R66                                            ?trans2
+/*2600*/ F2FP.BF16.F32.PACK_AB R68, R65, R64                                            ?WAIT2_END_GROUP
+/*2610*/ F2FP.BF16.F32.PACK_AB R61, R59, R58                                            ?trans2
+/*2620*/ F2FP.BF16.F32.PACK_AB R60, R57, R56                                            ?trans2
+/*2630*/ F2FP.BF16.F32.PACK_AB R53, R51, R50                                            ?trans2
+/*2640*/ F2FP.BF16.F32.PACK_AB R52, R49, R48                                            ?trans2
+/*2650*/ F2FP.BF16.F32.PACK_AB R45, R79, R78                                            ?trans2
+/*2660*/ F2FP.BF16.F32.PACK_AB R44, R77, R76                                            ?WAIT2_END_GROUP
+/*2670*/ F2FP.BF16.F32.PACK_AB R73, R87, R86                                            ?trans2
+/*2680*/ F2FP.BF16.F32.PACK_AB R72, R85, R84                                            ?WAIT7_END_GROUP
+/*2690*/ DEPBAR.LE SB0, 0x0                                                             ?WAIT4_END_GROUP
+/*26a0*/ IMAD.SHL.U32 R134, R134, 0x10, RZ                                              ?trans1
+/*26b0*/ LOP3.LUT R4, R4, 0x100, RZ, 0xc0, !PT                                          ?trans1
+/*26c0*/ IMAD.SHL.U32 R6, R0, 0x4, RZ                                                   ?trans1
+/*26d0*/ LEA R132, R132, UR5, 0xa                                                       ?trans1
+/*26e0*/ IMAD.SHL.U32 R21, R0, 0x40, RZ                                                 ?trans1
+/*26f0*/ LOP3.LUT R19, R134, R7, RZ, 0x3c, !PT                                          ?trans1
+/*2700*/ LDCU.64 UR6, c[0x0][0x390]                                    &wr=0x1          ?trans1
+/*2710*/ LOP3.LUT R5, R3, R144, RZ, 0xfc, !PT                                           ?trans2
+/*2720*/ LOP3.LUT R19, R19, 0x40, R6, 0x78, !PT                                         ?trans2
+/*2730*/ LOP3.LUT R21, R16, 0x1e00, R21, 0xf8, !PT                                      ?WAIT2_END_GROUP
+/*2740*/ IADD3 R19, PT, PT, R19, R132, R4                                               ?trans1
+/*2750*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans1
+/*2760*/ LOP3.LUT R21, R21, 0xf0, R0, 0x78, !PT                                         ?trans2
+/*2770*/ LOP3.LUT R7, R3.reuse, 0x60, R144.reuse, 0xfe, !PT                             ?trans2
+/*2780*/ LOP3.LUT R9, R3, 0x50, R144, 0xfe, !PT                                         ?WAIT3_END_GROUP
+/*2790*/ LDC R16, c[0x0][0x3ac]                                        &wr=0x2          ?trans1
+/*27a0*/ LOP3.LUT R11, R3.reuse, 0x40, R144.reuse, 0xfe, !PT                            ?trans2
+/*27b0*/ LOP3.LUT R15, R3.reuse, 0x70, R144.reuse, 0xfe, !PT                            ?trans2
+/*27c0*/ LOP3.LUT R13, R3.reuse, 0x30, R144.reuse, 0xfe, !PT                            ?trans2
+/*27d0*/ LOP3.LUT R17, R3.reuse, 0x20, R144.reuse, 0xfe, !PT                            ?trans1
+/*27e0*/ ISETP.GE.AND P0, PT, R2, R27, PT                                               ?trans1
+/*27f0*/ LOP3.LUT R3, R3, 0x10, R144, 0xfe, !PT                                         ?WAIT4_END_GROUP
+/*2800*/ ISETP.LT.AND P5, PT, R5, R26.reuse, !P0                                        ?trans1
+/*2810*/ ISETP.LT.AND P6, PT, R3, R26.reuse, !P0                                        ?trans1
+/*2820*/ ISETP.LT.AND P1, PT, R7, R26.reuse, !P0                                        ?trans1
+/*2830*/ ISETP.LT.AND P2, PT, R9, R26.reuse, !P0                                        ?trans1
+/*2840*/ STSM.16.M88.4 [R19], R72                                                       ?trans1
+/*2850*/ ISETP.LT.AND P4, PT, R13, R26.reuse, !P0                                       ?trans1
+/*2860*/ ISETP.LT.AND P3, PT, R11, R26, !P0                                             ?trans2
+/*2870*/ STSM.16.M88.4 [R19+0x200], R44                                                 ?trans1
+/*2880*/ IMAD R0, R5, R16.reuse, RZ                                    &req={2}         ?trans1
+/*2890*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans1
+/*28a0*/ IMAD R3, R3, R16, RZ                                                           ?WAIT2_END_GROUP
+/*28b0*/ IMAD.SHL.U32 R4, R0.reuse, 0x2, RZ                                             ?trans2
+/*28c0*/ IMAD.HI R5, R0, 0x2, RZ                                                        ?WAIT4_END_GROUP
+/*28d0*/ IMAD.SHL.U32 R6, R3, 0x2, RZ                                                   ?trans1
+/*28e0*/ IADD.64 R4, R4, UR6                                           &req={1}         ?trans2
+/*28f0*/ IMAD.HI R7, R3, 0x2, RZ                                                        ?WAIT4_END_GROUP
+/*2900*/ IMAD R9, R17, R16.reuse, RZ                                                    ?trans1
+/*2910*/ IADD.64 R6, R6, UR6                                                            ?trans2
+/*2920*/ IMAD R13, R13, R16, RZ                                                         ?trans2
+/*2930*/ IMAD.SHL.U32 R8, R9.reuse, 0x2, RZ                                             ?trans2
+/*2940*/ IMAD.HI R9, R9, 0x2, RZ                                                        ?trans1
+/*2950*/ LDS.128 R28, [R21+UR5]                                        &wr=0x1          ?trans3
+/*2960*/ IMAD.WIDE R10, R2, 0x2, R4                                                     ?trans1
+/*2970*/ LDS.128 R32, [R21+UR5+0x100]                                  &wr=0x2          ?trans1
+/*2980*/ IADD.64 R8, R8, UR6                                                            ?WAIT2_END_GROUP
+/*2990*/ IMAD R0, R16, 0x40, R0                                                         ?trans1
+/*29a0*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans1
+/*29b0*/ IMAD.SHL.U32 R4, R13.reuse, 0x2, RZ                                            ?trans2
+/*29c0*/ IMAD.HI R5, R13, 0x2, RZ                                                       ?WAIT4_END_GROUP
+/*29d0*/ IMAD.WIDE R12, R2, 0x2, R6                                                     ?trans1
+/*29e0*/ IADD.64 R4, R4, UR6                                                            ?WAIT3_END_GROUP
+/*29f0*/ IMAD.SHL.U32 R6, R0.reuse, 0x2, RZ                                             ?trans2
+/*2a00*/ IMAD.HI R7, R0, 0x2, RZ                                                        ?WAIT4_END_GROUP
+/*2a10*/ IMAD R0, R16, 0x10, R0                                                         ?trans1
+/*2a20*/ IADD.64 R6, R6, UR6                                                            ?WAIT3_END_GROUP
+/*2a30*/ IMAD R3, R16, 0x10, R0                                                         ?trans1
+/*2a40*/ STSM.16.M88.4 [R19], R52                                                       ?trans4
+/*2a50*/ STSM.16.M88.4 [R19+0x200], R60                                                 ?trans1
+/*2a60*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans6
+/*2a70*/ LDS.128 R36, [R21+UR5]                                        &wr=0x3          ?trans4
+/*2a80*/ LDS.128 R40, [R21+UR5+0x100]                                  &wr=0x4          ?trans1
+/*2a90*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans6
+/*2aa0*/ STSM.16.M88.4 [R19], R68                                                       ?trans4
+/*2ab0*/ STSM.16.M88.4 [R19+0x200], R104                                                ?trans1
+/*2ac0*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans6
+/*2ad0*/ LDS.128 R44, [R21+UR5]                                        &wr=0x5          ?trans4
+/*2ae0*/ LDS.128 R48, [R21+UR5+0x100]                                  &wr=0x4          ?trans1
+/*2af0*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans6
+/*2b00*/ STSM.16.M88.4 [R19], R124                                                      ?trans4
+/*2b10*/ STSM.16.M88.4 [R19+0x200], R112                                                ?trans1
+/*2b20*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                    ?trans6
+/*2b30*/ LDS.128 R52, [R21+UR5]                                        &wr=0x5          ?trans4
+/*2b40*/ @P5 STG.E.128 desc[UR10][R10.64], R28                             &req={1} &rd=0x1 ?trans1
+/*2b50*/ ISETP.LT.AND P5, PT, R17, R26.reuse, !P0                                       ?trans1
+/*2b60*/ ISETP.LT.AND P0, PT, R15, R26, !P0                                             ?trans1
+/*2b70*/ IMAD.WIDE R14, R2, 0x2, R4                                                     ?trans1
+/*2b80*/ @P6 STG.E.128 desc[UR10][R12.64], R32                             &req={2} &rd=0x2 ?trans3
+/*2b90*/ IMAD.SHL.U32 R4, R3, 0x2, RZ                                                   ?WAIT2_END_GROUP
+/*2ba0*/ IMAD.HI R5, R3, 0x2, RZ                                                        ?WAIT5_END_GROUP
+/*2bb0*/ IADD.64 R4, R4, UR6                                                            ?trans2
+/*2bc0*/ IMAD.WIDE R10, R2, 0x2, R8                                    &req={1}         ?WAIT4_END_GROUP
+/*2bd0*/ IMAD.SHL.U32 R8, R0.reuse, 0x2, RZ                                             ?trans1
+/*2be0*/ @P5 STG.E.128 desc[UR10][R10.64], R36                             &req={3} &rd=0x1 ?trans1
+/*2bf0*/ IMAD.HI R9, R0, 0x2, RZ                                                        ?WAIT3_END_GROUP
+/*2c00*/ @P4 STG.E.128 desc[UR10][R14.64], R40                             &req={4} &rd=0x1 ?trans1
+/*2c10*/ IMAD R0, R16, 0x10, R3                                                         ?trans1
+/*2c20*/ IADD.64 R8, R8, UR6                                                            ?trans2
+/*2c30*/ IMAD.WIDE R12, R2, 0x2, R6                                    &req={2}         ?WAIT4_END_GROUP
+/*2c40*/ IMAD.WIDE R8, R2, 0x2, R8                                                      ?trans1
+/*2c50*/ @P3 STG.E.128 desc[UR10][R12.64], R44                             &req={5} &rd=0x1 ?trans3
+/*2c60*/ IMAD.SHL.U32 R6, R0.reuse, 0x2, RZ                                             ?trans1
+/*2c70*/ @P2 STG.E.128 desc[UR10][R8.64], R48                              &rd=0x1          ?trans1
+/*2c80*/ IMAD.HI R7, R0, 0x2, RZ                                                        ?WAIT4_END_GROUP
+/*2c90*/ IMAD.WIDE R4, R2, 0x2, R4                                                      ?trans1
+/*2ca0*/ IADD.64 R6, R6, UR6                                                            ?WAIT4_END_GROUP
+/*2cb0*/ @P1 STG.E.128 desc[UR10][R4.64], R52                              &rd=0x1          ?trans1
+/*2cc0*/ @!P0 EXIT                                                                           ?trans5
+/*2cd0*/ LDS.128 R20, [R21+UR5+0x100]                                  &wr=0x2          ?trans1
+/*2ce0*/ IMAD.WIDE R6, R2, 0x2, R6                                                      ?WAIT5_END_GROUP
+/*2cf0*/ STG.E.128 desc[UR10][R6.64], R20                              &req={2}         ?trans1
+/*2d00*/ EXIT                                                                           ?trans5
+/*2d10*/ BRA 0x2d10
+/*2d20*/ NOP
+/*2d30*/ NOP
+/*2d40*/ NOP
+/*2d50*/ NOP
+/*2d60*/ NOP
+/*2d70*/ NOP
+/*2d80*/ NOP
+/*2d90*/ NOP
+/*2da0*/ NOP
+/*2db0*/ NOP
+/*2dc0*/ NOP
+/*2dd0*/ NOP
+/*2de0*/ NOP
+/*2df0*/ NOP

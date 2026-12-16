@@ -1,0 +1,24 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+body{background:#fbfaf6;background-image:linear-gradient(#ece9df 1px,transparent 1px),linear-gradient(90deg,#ece9df 1px,transparent 1px);background-size:30px 30px;font-family:"Zen Kaku Gothic New",sans-serif;color:#1d2125;position:relative}
+.frame{position:absolute;left:48px;top:48px;right:48px;bottom:48px;border:3px solid #1d2125}
+.title{position:absolute;left:96px;top:110px;font-size:84px;font-weight:700;letter-spacing:.04em}
+.sub{position:absolute;left:100px;top:232px;font-size:34px;font-weight:500}
+.mono{position:absolute;left:100px;top:300px;font-family:"JetBrains Mono",monospace;font-size:22px;color:#5f6368}
+.die{position:absolute;left:100px;top:370px;display:grid;grid-template-columns:repeat(16,52px);gap:6px}
+.die i{display:block;height:26px;background:rgba(154,74,28,.16);border:2px solid #9a4a1c}
+.l2{position:absolute;left:100px;top:480px;width:910px;height:34px;background:rgba(61,74,153,.14);border:2px solid #3d4a99;font-family:"JetBrains Mono",monospace;font-size:19px;line-height:34px;text-indent:14px}
+.tag{position:absolute;right:96px;top:120px;font-family:"JetBrains Mono",monospace;font-size:20px;text-align:right;line-height:1.7;color:#1d2125}
+.tag b{color:#9a4a1c;font-weight:500}
+</style></head><body>
+<div class="frame"></div>
+<div class="title">GPU 解剖ノート</div>
+<div class="sub">Triton のカーネルで RTX 5070 の中を読む</div>
+<div class="mono">add · softmax · matmul · flash-attention → TTGIR → PTX → SASS → 実測</div>
+<div class="die" id="die"></div>
+<div class="l2">L2 48 MiB · GDDR7 672 GB/s</div>
+<div class="tag"><b>HMMA.16816</b><br>LDGSTS.E.BYPASS.128<br>SHFL.BFLY<br>MUFU.EX2</div>
+<script>var d=document.getElementById('die');for(var i=0;i<48;i++)d.appendChild(document.createElement('i'));</script>
+</body></html>

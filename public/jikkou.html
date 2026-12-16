@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実行のしくみ：program・warp・占有率・波｜GPU 解剖ノート</title>
+<meta name="description" content="Triton の program が RTX 5070 の 48 個の SM にどう配られるか。配列がスレッドのレジスタにどう分けられるか（レイアウト）、warp スケジューラが待ちをどう隠すか（SASS の待ちの印）、レジスタと共有メモリで決まる占有率（計算機とドライバの答え合わせ）、タイルの数が 48 の倍数をまたぐときの「波」の段差を実測で。">
+<link rel="canonical" href="https://gpu-kaibou.web.app/jikkou">
+<meta property="og:title" content="実行のしくみ：program・warp・占有率・波｜GPU 解剖ノート">
+<meta property="og:description" content="Triton の program が RTX 5070 の 48 個の SM にどう配られるか。配列がスレッドのレジスタにどう分けられるか（レイアウト）、warp スケジューラが待ちをどう隠すか（SASS の待ちの印）、レジスタと共有メモリで決まる占有率（計算機とドライバの答え合わせ）、タイルの数が 48 の倍数をまたぐときの「波」の段差を実測で。">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://gpu-kaibou.web.app/jikkou">
+<meta property="og:image" content="https://gpu-kaibou.web.app/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false,ignoredClasses:['code','anno']})"></script>
+<link rel="stylesheet" href="/style.css">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<header class="site"><div class="wrap"><a class="logo" href="/">GPU 解剖ノート<span>RTX 5070 · GB205 · sm_120</span></a><nav><a href="/">トップ</a><a href="/jikkou" aria-current="page">実行</a><a href="/memory">メモリ</a><a href="/softmax">softmax</a><a href="/gyouretsu">行列積</a><a href="/compiler">コンパイラ</a><a href="/attention">Attention</a><a href="/yomu">読む順</a></nav></div></header>
+<main class="wrap">
+<div class="hero">
+  <p class="eyebrow">実行 ・ add_kernel ・ matmul_kernel</p>
+  <h1>実行のしくみ</h1>
+  <p class="lead">Triton の program は、GPU の中では「ブロック」になって SM に配られます。1 つのブロックは warp（32 スレッドの組）に分かれ、warp スケジューラが毎クロック動ける warp を選びます。このページでは、配列がスレッドにどう分けられるか、待ち時間がどう隠されるか、1 つの SM にいくつ載るか、を順に見ます。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#layout">配列はスレッドに分けて持つ</a></li>
+  <li><a href="#warp">warp と SIMT</a></li>
+  <li><a href="#hide">待ち時間を隠す：SASS の待ちの印</a></li>
+  <li><a href="#occ">占有率：1 つの SM にいくつ載るか</a></li>
+  <li><a href="#waves">波：48 の倍数の段差</a></li>
+</ol></nav>
+
+<article>
+<section id="layout">
+  <h2><span class="no">01</span>配列はスレッドに分けて持つ</h2>
+  <aside class="side"><b>なぜ 4 個ずつ</b>4 バイトの float を 4 個で 16 バイトです。1 回の読み出し命令が運べる最大の幅に合わせています。ポインタが 16 バイトの倍数にそろっている（<code>tt.divisibility = 16</code>）とコンパイラが知っているから、こうできます。</aside>
+  <p>いちばん短いカーネル、ベクトルの足し算から始めます。1 つの program が 1,024 個の要素を受け持ち、<code>num_warps=4</code> なので 128 スレッドで動きます。</p>
+  <div class="codehead"><span>tools/kernels.py</span><span>Python（Triton）</span></div>
+  <pre class="code">@triton.jit
+def add_kernel(x_ptr, y_ptr, out_ptr, n, BLOCK: tl.constexpr):
+    pid = tl.program_id(0)                       <span class="c"># この program の番号＝ブロックの番号</span>
+    offs = pid * BLOCK + tl.arange(0, BLOCK)     <span class="c"># 1,024 個の番地</span>
+    mask = offs &lt; n
+    x = tl.load(x_ptr + offs, mask=mask)
+    y = tl.load(y_ptr + offs, mask=mask)
+    tl.store(out_ptr + offs, x + y, mask=mask)</pre>
+  <p>1,024 個の要素を 128 スレッドでどう分けるかは、コンパイラが決めて TTGIR（GPU 向けの中間表現）に書き込みます。</p>
+  <div class="codehead"><span>add.ttgir（抜粋）</span><span>Triton 3.6・sm_120</span></div>
+  <pre class="code"><mark>#blocked = #ttg.blocked&lt;{sizePerThread = [4], threadsPerWarp = [32], warpsPerCTA = [4], order = [0]}&gt;</mark>
+%offs_0 = tt.make_range {end = 1024, start = 0} : tensor&lt;1024xi32, <mark>#blocked</mark>&gt;
+%x_5 = tt.load %x_4, %mask_3 : tensor&lt;1024x!tt.ptr&lt;f32&gt;, #blocked&gt;</pre>
+  <p>読み方は「1 スレッドが隣り合う 4 個、warp の 32 スレッドが横に並び、4 つの warp がさらに横に並ぶ」です。これで 4 × 32 × 4 = 512 個です。配列は 1,024 個なので、同じ並びをもう 1 回くり返します。つまりスレッド \(t\) は、要素 \(4t \ldots 4t+3\) と \(512 + 4t \ldots 512+4t+3\) を持ちます。</p>
+  <p>この並びは、そのまま命令になります。SASS（5070 が実際に実行する機械語）では、1 回 16 バイトを読む <code>LDG.E.128</code> が、x と y にそれぞれ 2 回ずつ出ています。2 回目は番地が <code>+0x800</code>（2,048 バイト＝512 要素）先です。</p>
+</section>
+
+<section id="warp">
+  <h2><span class="no">02</span>warp と SIMT</h2>
+  <p>GPU は 32 スレッドを 1 組（warp）にして、同じ命令を同時に実行します。命令は warp に 1 つ出され、32 本のレーンが別々のデータで動きます。NVIDIA はこれを SIMT（Single Instruction, Multiple Threads）と呼びます。上の SASS の 1 行は、32 スレッドの 1 命令です。</p>
+  <p>SM の 4 つの区画には、それぞれ warp スケジューラがあり、SM に載った warp を 4 つに分けて受け持ちます。スケジューラは毎クロック、手もとの warp から「次の命令の材料がそろっているもの」を 1 つ選んで命令を出します（プログラミングガイド 20.10.1）。ある warp がメモリを待っていても、ほかの warp が動ければ演算器は遊びません。これが GPU の待ち時間の隠し方です。</p>
+  <p>スレッドごとに条件分岐の行き先が違うと、warp は両方の道を順に実行し、使わないレーンを止めます（分岐の発散）。足し算のカーネルでは、端の <code>mask</code> は分岐ではなく「述語」（SASS の <code>@!P0</code>）で処理されています。命令はそのまま出て、条件が偽のレーンだけ何もしません。</p>
+</section>
+
+<section id="hide">
+  <h2><span class="no">03</span>待ち時間を隠す：SASS の待ちの印</h2>
+  <p>warp どうしの入れかえのほかに、1 つの warp の中でも待ち時間を隠す工夫があります。SASS の各命令には、コンパイラ（ptxas）が「何クロック待つか」「どの結果を待つか」の印を付けます。<code>cuobjdump -sass</code> は、それを命令の右に表示します。</p>
+  <div class="codehead"><span>add.sass（抜粋、右の印は一部だけ）</span><span>cuobjdump -sass、sm_120</span></div>
+  <pre class="code">/*0180*/ @!P0 <mark>LDG.E.128</mark> R16, desc[UR4][R2.64]          &amp;req={5} <mark class="s">&amp;wr=0x2</mark> <b class="n">1</b>
+/*0190*/ @!P0 <mark>LDG.E.128</mark> R12, desc[UR4][R20.64]         <mark class="s">&amp;wr=0x2</mark>
+/*01a0*/ @!P1 <mark>LDG.E.128</mark> R4,  desc[UR4][R2.64+0x800]    <mark class="s">&amp;wr=0x3</mark>
+/*01b0*/ @!P1 <mark>LDG.E.128</mark> R8,  desc[UR4][R20.64+0x800]   <mark class="s">&amp;wr=0x3</mark>
+/*01c0*/ FADD R16, R12, R16                       <mark class="s">&amp;req={2}</mark> <b class="n">2</b>
+/*01d0*/ FADD R17, R13, R17
+/*01e0*/ FADD R18, R14, R18
+/*01f0*/ FADD R19, R15, R19
+/*0200*/ IMAD.WIDE R12, R25, 0x4, R22              <mark class="l">?WAIT4_END_GROUP</mark> <b class="n">3</b>
+/*0210*/ FADD R4, R8, R4                          <mark class="s">&amp;req={3}</mark>
+/*0220*/ @!P0 STG.E.128 desc[UR4][R12.64], R16</pre>
+  <ol class="notes">
+    <li>4 つの読み出しを、結果を待たずに続けて出しています。<code>&amp;wr=0x2</code> は「結果がレジスタに届いたら 2 番の札を下ろす」という印です。前の 2 つが 2 番、後ろの 2 つが 3 番の札を使います。</li>
+    <li><code>&amp;req={2}</code> は「2 番の札が下りるまで待つ」です。最初の足し算は、前半の x と y が届くまでここで止まります。そのあいだに後半の 2 つの読み出しも進んでいるので、メモリを待つ時間は 1 回ぶんで済みます。</li>
+    <li>足し算や掛け算のように時間の決まった命令は、札ではなく「何クロック待つか」で書きます（<code>?WAIT4</code> なら 4 クロック）。</li>
+  </ol>
+  <p>この印の仕組みは、Jia ほか「Dissecting the NVIDIA Volta GPU Architecture via Microbenchmarking」（2018）の 2.1 節「Control information」で、Volta の機械語を解いて説明されています。5070 の SASS でも同じ形で残っています。</p>
+</section>
+
+<section id="occ">
+  <h2><span class="no">04</span>占有率：1 つの SM にいくつ載るか</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版の 4.7 節「Resource partitioning and occupancy」と 5.6 節「Impact of memory usage on occupancy」が、この計算をそのまま扱っています。</aside>
+  <p>待ち時間を隠すには、SM に warp がたくさん載っているほうが有利です。SM に載る warp の数の、上限 48 に対する割合を占有率（occupancy）と言います。載る数は、次の 4 つのうち一番きびしいもので決まります。</p>
+  <div class="eq"><div class="eqrow">$$b = \min\!\left(24,\ \left\lfloor\frac{48}{w}\right\rfloor,\ \left\lfloor\frac{4\,\lfloor 16384 / r_w\rfloor}{w}\right\rfloor,\ \left\lfloor\frac{102400}{s + 1024}\right\rfloor\right)$$ $$r_w = 256\left\lceil\frac{32\,r}{256}\right\rceil$$</div></div>
+  <p>\(w\) は 1 ブロックの warp の数、\(r\) は 1 スレッドのレジスタの数、\(s\) は 1 ブロックの共有メモリのバイト数です。レジスタは warp ごとに 256 個単位で配られ、4 つの区画（各 16,384 個）にそれぞれ収まる必要があります。共有メモリは、ブロックごとにシステムが 1 KiB を余分に取ります。</p>
+  <div class="calc" id="occcalc">
+    <h3>占有率の計算機（sm_120）</h3>
+    <div class="row">
+      <label>warp / ブロック<input type="number" id="oc-w" min="1" max="32" value="4"></label>
+      <label>レジスタ / スレッド<input type="number" id="oc-r" min="1" max="255" value="28"></label>
+      <label>共有メモリ / ブロック（B）<input type="number" id="oc-s" min="0" max="101376" step="128" value="0"></label>
+    </div>
+    <div class="presets" id="oc-presets"></div>
+    <div class="out" id="oc-out"></div>
+  </div>
+  <p>この式が正しいかは、ドライバに聞いて確かめました。Triton でコンパイルした実物のカーネルについて、<code>cuOccupancyMaxActiveBlocksPerMultiprocessor</code> が返す数と、上の式で出した数を並べます。</p>
+  <span class="tbd">計測中</span>
+  <p>行列の積の 128×128 のタイルは、レジスタが 1 スレッド 160 個を超え、共有メモリも 64〜96 KiB 使います。そのため、SM に 1 ブロック（8 warp、占有率 17%）しか載りません。それでも速いのは、1 つの warp の中で待ち時間を隠しているからです。Tensor Core の命令と非同期の先読みを重ねています（<a href="/gyouretsu">行列積のページ</a>）。占有率は高いほどよいわけではなく、「待ち時間を隠せるだけの仕事が SM にあるか」が本当の問いです。</p>
+</section>
+
+<section id="waves">
+  <h2><span class="no">05</span>波：48 の倍数の段差</h2>
+  <p>ブロックの数が SM の数で割り切れないと、最後の一巡（波、wave）で SM が余ります。1 つの SM に 1 ブロックしか載らない設定なら、ブロックの数が 48 を 1 つ超えるだけで、時間は 2 巡ぶんになるはずです。</p>
+  <div class="predict"><b>予想</b>
+    <p>128×128 のタイル、段数 4（共有メモリ 98,304 B）の行列の積は、1 SM に 1 ブロックだけ載ります。M = 1,024、K = 4,096 に固定し、N を 128 ずつ増やすと、タイルは 8 個ずつ増えます。時間は、タイルが 48・96・144・192・240 個を超えるところで段になって上がり、そのあいだは平らなはずです。</p>
+    <div class="eq"><div class="eqrow">$$T(n_{\text{tile}}) \approx \left\lceil \frac{n_{\text{tile}}}{48 \times 1} \right\rceil \times t_{\text{tile}}$$</div></div>
+    <p class="got"><b>測ると</b><span class="tbd">計測中</span></p>
+  </div>
+  <p class="tbd">（図は計測が済んでから）</p>
+  <p>実際の計算では、行列の形でタイルの数が決まってしまいます。そこで、ちょうど割り切れないときに、最後の波の SM の遊びを減らす工夫がいくつかあります。小さいタイルにする、K の方向も分けて複数のブロックで足す（split-K）、全ブロックで仕事を等分する（Stream-K、Osama ほか 2023）などです。</p>
+</section>
+</article>
+<script>window.OCC_PRESETS = [{"name": "softmax（N=1,024）", "w": 4, "r": 26, "s": 16}, {"name": "attention（128/64、d=64）", "w": 4, "r": 228, "s": 49152}];</script>
+<script src="/occ.js" defer></script>
+
+<nav class="pager"><a href="/"><small>← 前へ</small>全体の地図</a><a class="next" href="/memory"><small>次へ →</small>メモリ</a></nav>
+</main>
+<footer><div class="wrap"><p><b>GPU 解剖ノート</b> ・ 計測は RTX 5070（GB205、sm_120、ドライバ 580）・Triton 3.6.0・PyTorch 2.11（CUDA 13.0）で行いました。コンパイルの各段は、このサイトのカーネルを Triton 3.6.0 で sm_120 向けにコンパイルしたものをそのまま載せています。仕様の数字は NVIDIA の公開資料（RTX Blackwell GPU Architecture ホワイトペーパー、CUDA C++ Programming Guide、PTX ISA 8.7）と、ドライバに問い合わせた値です。測った数字と、資料の数字は分けて書いています。</p><p>関連：<a href="https://manabi-no-note.web.app/lab/gpu/">GPU の山</a>（ブラウザで帯域を測る）・<a href="https://manabi-no-note.web.app/lab/ptx/">PTX を 1 行ずつ読む</a>・<a href="https://manabi-no-note.web.app/sentan/gpu">先端技術ノート GPU</a>・<a href="https://rtmdet-note.web.app/">RTMDet を読む</a></p></div></footer>
+<script src="/charts.js" defer></script>
+</body>
+</html>

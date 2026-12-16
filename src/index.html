@@ -1,0 +1,158 @@
+<!--title: GPU 解剖ノート｜Triton のカーネルで RTX 5070 の中を読む-->
+<!--desc: 短い Triton のカーネルを 5 本書き、コンパイラが出す PTX・SASS と RTX 5070（sm_120）での実測を並べて、GPU のどの部品が効いているかを 1 つずつ確かめるノート。warp・占有率・メモリの階層・Tensor Core・cp.async の段・FlashAttention まで。-->
+<div class="hero">
+  <p class="eyebrow">解剖ノート ・ RTX 5070 ・ GB205 ・ sm_120 ・ Triton 3.6</p>
+  <h1>Triton のカーネルで、<br>GPU の中を読む</h1>
+  <p class="lead">GPU の本を読んでも、手元の 1 枚の中で何が起きているかは見えにくいものです。このノートでは、短い Triton のカーネルを 5 本書きます。そして、コンパイラが出した命令（PTX と SASS）と、RTX 5070 で測った時間を並べます。そこから、どの部品が速さを決めているかを 1 つずつ確かめます。</p>
+</div>
+
+<div class="spec">
+  <div><b>48</b><span>SM（演算の単位）</span></div>
+  <div><b>6,144</b><span>FP32 の演算器（SM あたり 128）</span></div>
+  <div><b>192</b><span>Tensor Core（第 5 世代、SM に 4）</span></div>
+  <div><b>48 MiB</b><span>L2 キャッシュ</span></div>
+  <div><b>672 GB/s</b><span>メモリの帯域（GDDR7、192 ビット）</span></div>
+  <div><b>30.9</b><span>TFLOPS（FP32、2,512 MHz）</span></div>
+  <div><b>61.7</b><span>TFLOPS（BF16、FP32 で足し込み）</span></div>
+  <div><b>1,536</b><span>SM に同時に載るスレッド（48 warp）</span></div>
+  <div><b>64 K</b><span>SM のレジスタ（32 ビット）</span></div>
+  <div><b>100 KiB</b><span>SM の共有メモリの上限</span></div>
+</div>
+<p class="src">数字の出どころ：NVIDIA RTX Blackwell GPU Architecture ホワイトペーパーの表 6（GB205）と、ドライバへの問い合わせ（cuDeviceGetAttribute）。下の表に分けて書きます。</p>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#map">部品の地図</a></li>
+  <li><a href="#sm">SM の中</a></li>
+  <li><a href="#three">覚える 3 つの数</a></li>
+  <li><a href="#triton">Triton の言葉と GPU の部品</a></li>
+  <li><a href="#pages">5 本のカーネルと各ページ</a></li>
+  <li><a href="#env">測った環境と約束</a></li>
+</ol></nav>
+
+<article>
+<section id="map">
+  <h2><span class="no">01</span>部品の地図</h2>
+  <p>RTX 5070 の GPU（GB205）は、ほぼ同じ形の SM が 48 個並んだものです。どの SM も、全員で使う L2 キャッシュを通って、基板の上の GDDR7 メモリにつながっています。カーネルを起動すると、仕事のかたまり（Triton の program、CUDA の言葉ではブロック）が空いている SM に配られます。かたまりは、終わるまでその SM から動きません。</p>
+  <figure class="fig">
+  <svg viewBox="0 0 720 330" role="img" aria-label="GB205 の構成：SM 48 個、L2 48 MiB、GDDR7 の 32 ビットのチップ 6 個">
+    <rect x="10" y="10" width="560" height="310" fill="none" stroke="#1d2125" stroke-width="1.5"/>
+    <text x="22" y="32" font-size="14" font-weight="700">GB205（RTX 5070）</text>
+    <text x="22" y="50" font-size="11.5" fill="#5f6368">5 GPC ・ 24 TPC（1 TPC に SM 2 個）</text>
+    <g id="sms"></g>
+    <text x="300" y="196" font-size="12" text-anchor="middle" fill="#1d2125">SM × 48</text>
+    <rect x="30" y="206" width="520" height="34" fill="rgba(61,74,153,.12)" stroke="#3d4a99"/>
+    <text x="290" y="228" font-size="13" text-anchor="middle" fill="#1d2125">L2 キャッシュ 48 MiB（全 SM が共有）</text>
+    <g font-size="11" text-anchor="middle">
+      <rect x="30" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="69" y="281">GDDR7</text><text x="69" y="297" class="mono" fill="#5f6368">32 bit</text>
+      <rect x="118" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="157" y="281">GDDR7</text><text x="157" y="297" class="mono" fill="#5f6368">32 bit</text>
+      <rect x="206" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="245" y="281">GDDR7</text><text x="245" y="297" class="mono" fill="#5f6368">32 bit</text>
+      <rect x="294" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="333" y="281">GDDR7</text><text x="333" y="297" class="mono" fill="#5f6368">32 bit</text>
+      <rect x="382" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="421" y="281">GDDR7</text><text x="421" y="297" class="mono" fill="#5f6368">32 bit</text>
+      <rect x="470" y="262" width="78" height="44" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="509" y="281">GDDR7</text><text x="509" y="297" class="mono" fill="#5f6368">32 bit</text>
+    </g>
+    <line x1="290" y1="240" x2="290" y2="262" stroke="#5b6470"/>
+    <g font-size="12">
+      <text x="588" y="60" font-weight="700">速さの段</text>
+      <text x="588" y="84" fill="#9a4a1c">レジスタ</text><text x="588" y="100" class="mono" font-size="11" fill="#5f6368">SM ごと 256 KiB</text>
+      <text x="588" y="126" fill="#0f6b66">L1・共有メモリ</text><text x="588" y="142" class="mono" font-size="11" fill="#5f6368">SM ごと 128 KiB</text>
+      <text x="588" y="222" fill="#3d4a99">L2</text><text x="588" y="238" class="mono" font-size="11" fill="#5f6368">全体で 48 MiB</text>
+      <text x="588" y="280" fill="#5b6470">DRAM（GDDR7）</text><text x="588" y="296" class="mono" font-size="11" fill="#5f6368">12 GB ・ 672 GB/s</text>
+    </g>
+  </svg>
+  <figcaption>192 ビットのバスは、32 ビットのチップ 6 個分です（12 GB ÷ 6 = 2 GB ずつ）。1 本あたり 28 Gbps なので、192 ÷ 8 × 28 = 672 GB/s になります。ドライバに聞くと、メモリのクロックは 14,001 MHz（DDR で 2 倍）、バス幅は 192 ビット、L2 は 50,331,648 B（48 MiB）でした。</figcaption>
+  </figure>
+  <script>
+  (function(){var g=document.getElementById('sms'),s='';for(var r=0;r<6;r++)for(var c=0;c<8;c++){var x=30+c*65,y=64+r*20;s+='<rect x="'+x+'" y="'+y+'" width="58" height="15" fill="rgba(154,74,28,.10)" stroke="#9a4a1c" stroke-width="1"/>';}g.innerHTML=s;})();
+  </script>
+</section>
+
+<section id="sm">
+  <h2><span class="no">02</span>SM の中</h2>
+  <aside class="side"><b>128 か 100 か</b>ホワイトペーパーは「L1・共有メモリ 128 KB」、プログラミングガイドは「統合データキャッシュは 100 KB」と書いています。共有メモリとして使える上限は、どちらの資料でもドライバの値でも 100 KiB です。L1 として実際に何 KiB 効くかは、<a href="/memory#latency">メモリのページ</a>で測ります。</aside>
+  <p>1 つの SM は、4 つの区画に分かれています。区画ごとに warp スケジューラが 1 つあり、毎クロック、手もとの warp（32 スレッドの組）の中から、すぐ動ける 1 つを選んで命令を 1 つ出します。レジスタも演算器も区画ごとに分かれています。L1 キャッシュと共有メモリだけは、4 区画で 1 つを共有します。</p>
+  <figure class="fig">
+  <svg viewBox="0 0 720 360" role="img" aria-label="SM の構成：4 区画（warp スケジューラ、レジスタ 64 KiB、FP32 32 個、Tensor Core 1 個、SFU 4 個）と、共有の L1・共有メモリ 128 KiB">
+    <rect x="10" y="10" width="700" height="340" fill="none" stroke="#1d2125" stroke-width="1.5"/>
+    <text x="22" y="32" font-size="14" font-weight="700">SM（Blackwell、sm_120）</text>
+    <g font-size="11.5">
+      <g id="parts"></g>
+    </g>
+    <rect x="22" y="282" width="676" height="30" fill="rgba(15,107,102,.12)" stroke="#0f6b66"/>
+    <text x="360" y="302" font-size="12.5" text-anchor="middle">L1 データキャッシュ・共有メモリ 128 KiB（共有メモリに使えるのは SM で最大 100 KiB、1 ブロックで 99 KiB）</text>
+    <text x="22" y="334" font-size="11.5" fill="#5f6368">ほかに テクスチャ ×4、RT コア ×1、定数キャッシュ。FP64 は SM に 2 個だけ（FP32 の 1/64）。</text>
+  </svg>
+  <figcaption>区画の中身は、CUDA C++ Programming Guide 13.4 の 20.10 節にある SM の数（FP32 128・SFU 16・warp スケジューラ 4）と、ホワイトペーパーの数（レジスタ 256 KB・Tensor Core 4）を 4 で割ったものです。INT32 の演算器の数は資料によって違います。ホワイトペーパー v1.1 は「FP32 と INT32 は同じ演算器で、1 クロックにどちらか一方」、プログラミングガイドは「INT32 は 64 個」と書いています。</figcaption>
+  </figure>
+  <script>
+  (function(){var g=document.getElementById('parts'),s='';for(var i=0;i<4;i++){var x=22+i*171,y=44;
+  s+='<rect x="'+x+'" y="'+y+'" width="163" height="228" fill="none" stroke="#1d2125"/>';
+  s+='<text x="'+(x+8)+'" y="'+(y+18)+'" font-weight="700">区画 '+i+'</text>';
+  s+='<rect x="'+(x+8)+'" y="'+(y+26)+'" width="147" height="26" fill="#f1efe7" stroke="#1d2125"/><text x="'+(x+81)+'" y="'+(y+43)+'" text-anchor="middle">warp スケジューラ ・ 発行</text>';
+  s+='<rect x="'+(x+8)+'" y="'+(y+60)+'" width="147" height="40" fill="rgba(154,74,28,.10)" stroke="#9a4a1c"/><text x="'+(x+81)+'" y="'+(y+78)+'" text-anchor="middle">レジスタ 64 KiB</text><text x="'+(x+81)+'" y="'+(y+93)+'" text-anchor="middle" font-size="10.5" fill="#5f6368">32 ビット × 16,384</text>';
+  s+='<rect x="'+(x+8)+'" y="'+(y+108)+'" width="147" height="34" fill="#fff" stroke="#1d2125"/><text x="'+(x+81)+'" y="'+(y+129)+'" text-anchor="middle">FP32・INT32 × 32</text>';
+  s+='<rect x="'+(x+8)+'" y="'+(y+150)+'" width="147" height="30" fill="rgba(122,62,143,.12)" stroke="#7a3e8f"/><text x="'+(x+81)+'" y="'+(y+169)+'" text-anchor="middle">Tensor Core × 1</text>';
+  s+='<rect x="'+(x+8)+'" y="'+(y+188)+'" width="70" height="30" fill="#fff" stroke="#1d2125"/><text x="'+(x+43)+'" y="'+(y+207)+'" text-anchor="middle">SFU × 4</text>';
+  s+='<rect x="'+(x+85)+'" y="'+(y+188)+'" width="70" height="30" fill="#fff" stroke="#1d2125"/><text x="'+(x+120)+'" y="'+(y+207)+'" text-anchor="middle">LD/ST</text>';}
+  g.innerHTML=s;})();
+  </script>
+  <div class="tablewrap"><table>
+    <caption>SM に同時に載せられる量（どれか 1 つでも尽きると、それ以上ブロックが載らない）</caption>
+    <thead><tr><th>上限</th><th class="num">値</th><th>出どころ</th></tr></thead>
+    <tr><td>SM に同時に載るスレッド</td><td class="num">1,536（48 warp）</td><td><span class="tag drv">ドライバ</span> MAX_THREADS_PER_MULTIPROCESSOR</td></tr>
+    <tr><td>SM に同時に載るブロック</td><td class="num">24</td><td><span class="tag drv">ドライバ</span> MAX_BLOCKS_PER_MULTIPROCESSOR</td></tr>
+    <tr><td>SM のレジスタ</td><td class="num">65,536 個</td><td><span class="tag drv">ドライバ</span> MAX_REGISTERS_PER_MULTIPROCESSOR</td></tr>
+    <tr><td>1 スレッドのレジスタ</td><td class="num">255 個</td><td><span class="tag doc">資料</span> プログラミングガイド 表 27</td></tr>
+    <tr><td>SM の共有メモリ</td><td class="num">102,400 B</td><td><span class="tag drv">ドライバ</span> MAX_SHARED_MEMORY_PER_MULTIPROCESSOR</td></tr>
+    <tr><td>1 ブロックの共有メモリ</td><td class="num">101,376 B</td><td><span class="tag drv">ドライバ</span> MAX_SHARED_MEMORY_PER_BLOCK_OPTIN</td></tr>
+    <tr><td>ブロックごとにシステムが取る共有メモリ</td><td class="num">1,024 B</td><td><span class="tag drv">ドライバ</span> RESERVED_SHARED_MEMORY_PER_BLOCK</td></tr>
+  </table></div>
+</section>
+
+<section id="three">
+  <h2><span class="no">03</span>覚える 3 つの数</h2>
+  <p>カーネルの時間は、だいたい「計算にかかる時間」と「メモリから運ぶ時間」の長いほうで決まります。これをルーフライン（Williams ほか 2009）と言います。5070 なら、次の 3 つの数を覚えておけば見積もりができます。</p>
+  <div class="eq">$$T \;\ge\; \max\!\left(\frac{\text{FLOP}}{P},\; \frac{\text{バイト}}{B}\right) \qquad P_{\text{FP32}} = 48 \times 128 \times 2 \times 2.512\,\text{GHz} = 30.9\ \text{TFLOPS} \qquad B = 672\ \text{GB/s}$$</div>
+  <p>1 バイトを運ぶあいだに何回計算できるかを表すのが、バランス点 \(P/B\) です。FP32 なら \(30.9\times10^{12} / 672\times10^{9} \approx 46\) FLOP/B、BF16 の Tensor Core（FP32 で足し込み）なら \(61.7/0.672 \approx 92\) FLOP/B です。運ぶ 1 バイトあたりの計算がこれより少ないカーネルは、メモリで頭打ちになります。ベクトルの足し算は 12 バイトにつき 1 回、softmax は 8 バイトにつき 5 回ほどなので、どちらもメモリ側です。行列の積だけが計算側に行けます。</p>
+  <div class="note"><b>GeForce の注意</b>ホワイトペーパーの表 6 では、FP16 の Tensor Core は FP16 で足し込むと 123.5 TFLOPS ですが、FP32 で足し込むと 61.7 TFLOPS と半分になります。データセンター向けの GPU にはない差です。本当に半分になるかは、<a href="/gyouretsu#acc">行列積のページ</a>で測ります。</div>
+  <p>クロックにも注意してください。表の TFLOPS は 2,512 MHz（ブーストの公称値）で計算したものです。手元の 5070 は、負荷をかけると {{v:clock_range}} MHz で回っていました。ここで測った速さは、表の値を超えることがあります。</p>
+</section>
+
+<section id="triton">
+  <h2><span class="no">04</span>Triton の言葉と GPU の部品</h2>
+  <p>Triton では、1 つの program が「ブロック 1 つぶんの仕事」を、配列（タイル）の単位で書きます。どのスレッドがどの要素を持つか、共有メモリをどう使うか、いつ待ち合わせるかは、コンパイラが決めます。CUDA で自分が書く部分を、Triton では書きません。だからこそ、出てきた命令を読むと、コンパイラが GPU をどう使ったかがよく見えます。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Triton で書くもの</th><th>GPU で起きること</th><th>SASS で見える命令</th></tr></thead>
+    <tr><td><code>tl.program_id(0)</code></td><td>ブロック（CTA）の番号。1 つの SM に載る</td><td class="mono">S2R SR_CTAID.X</td></tr>
+    <tr><td><code>num_warps=4</code></td><td>1 ブロック 128 スレッド（PTX の <code>.reqntid 128</code>）</td><td class="mono">S2R SR_TID.X</td></tr>
+    <tr><td><code>tl.arange(0, 1024)</code> の配列</td><td>各スレッドのレジスタに分けて持つ（並べ方＝レイアウト）</td><td class="mono">（レジスタ）</td></tr>
+    <tr><td><code>tl.load</code> / <code>tl.store</code></td><td>グローバルメモリの読み書き。16 B ずつまとめる</td><td class="mono">LDG.E.128 / STG.E.128</td></tr>
+    <tr><td><code>tl.sum</code> / <code>tl.max</code></td><td>warp の中は shuffle、warp の間は共有メモリ</td><td class="mono">SHFL.BFLY・STS・BAR.SYNC</td></tr>
+    <tr><td><code>tl.exp</code></td><td>特殊関数ユニット（SFU）で 2 の累乗</td><td class="mono">MUFU.EX2</td></tr>
+    <tr><td><code>tl.dot</code></td><td>Tensor Core。warp 単位の 16×8×16 の積</td><td class="mono">HMMA.16816</td></tr>
+    <tr><td>ループと <code>num_stages</code></td><td>次のタイルを非同期で共有メモリへ先読み</td><td class="mono">LDGSTS・LDSM</td></tr>
+  </table></div>
+</section>
+
+<section id="pages">
+  <h2><span class="no">05</span>5 本のカーネルと各ページ</h2>
+  <div class="map">
+    <a href="/jikkou"><span class="k">実行</span><h3>warp・占有率・波</h3><p>ブロックが SM にどう配られるか。レジスタと共有メモリで、同時に載る数が決まる。占有率の計算機つき。</p></a>
+    <a href="/memory"><span class="k">ベクトルの足し算・ポインタ追い</span><h3>メモリ</h3><p>まとめ読み、L1・L2・DRAM の待ち時間、L2 の 48 MiB の崖、リトルの法則。</p></a>
+    <a href="/softmax"><span class="k">softmax</span><h3>集める計算</h3><p>warp の中の shuffle と共有メモリで最大と合計を求める。融合でメモリの往復を 4 分の 1 に。</p></a>
+    <a href="/gyouretsu"><span class="k">行列の積</span><h3>Tensor Core とタイル</h3><p>HMMA の数を数える。cp.async の段と共有メモリの枚数、FP16 と FP32 の足し込み。</p></a>
+    <a href="/compiler"><span class="k">行列の積（続き）</span><h3>コンパイラの中</h3><p>TTIR → TTGIR → LLVM IR → PTX → SASS。sm_80・89・90・120 で出てくる命令を比べる。</p></a>
+    <a href="/attention"><span class="k">FlashAttention</span><h3>N×N を作らない</h3><p>オンライン softmax の式、レジスタ 228 個の重さ、素朴な実装・PyTorch との比較。</p></a>
+    <a href="/yomu"><span class="k">本と論文</span><h3>読む順と教材</h3><p>PMPP・PTX ISA・実測の論文を、このノートのどのページの何に使うか。</p></a>
+  </div>
+</section>
+
+<section id="env">
+  <h2><span class="no">06</span>測った環境と約束</h2>
+  <ul>
+    <li>GPU は RTX 5070（GB205、sm_120、12 GB）、ドライバは 580 です。GPU は PCIe 5.0 に対応していますが、この PC では 4.0 ×16 でつながっています（このノートの計測は GPU の中で完結するので、影響しません）。PyTorch 2.11（CUDA 13.0）、Triton 3.6.0 を使いました。</li>
+    <li>時間は <code>triton.testing.do_bench</code> の中央値です。毎回 L2 を空にしてから測ります（256 MB の領域を書きつぶす）。L2 に載せたまま測りたい実験だけは、空にせずに続けて回しました（ページに書きます）。</li>
+    <li>Nsight Compute（ncu）の計数器は使っていません。このドライバは計数器を管理者だけに許す設定（RmProfilingAdminOnly=1）なので、時間と、コンパイルされた命令から推します。そのぶん「先に予想して、測って当てる」形で書きます。</li>
+    <li>測るときは、ほかの計算が GPU を使っていない時間を選びました。どの結果にも、測ったときのクロックと温度を残しています。</li>
+  </ul>
+</section>
+</article>

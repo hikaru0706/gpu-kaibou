@@ -1,0 +1,137 @@
+<!--title: 行列積と Tensor Core：HMMA を数え、段数で共有メモリを読む-->
+<!--desc: Triton の行列積を sm_120 の SASS で読む。128×128×64 のタイルで、ループ 1 周に HMMA.16816 が 64 個・LDSM 24 個・LDGSTS 8 個になる理由を手で数え、cp.async の段数で共有メモリが「段数 − 1」枚になる仕組み、タイルの大きさと速さ、GeForce の FP32 足し込みが半分の速さになるか、cuBLAS との差、波の段差を RTX 5070 で測る。-->
+<div class="hero">
+  <p class="eyebrow">行列積 ・ matmul_kernel ・ bf16</p>
+  <h1>行列積と Tensor Core</h1>
+  <p class="lead">行列の積は、GPU で唯一、計算の天井まで届く仕事です。ただし、届くのはデータを何度も使い回したときだけです。Triton の行列積を 1 つの設定でコンパイルし、ループ 1 周の命令を数えます。数がタイルの大きさの式とぴったり合うことを確かめてから、設定を変えて速さを測ります。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#ai">何回計算して何バイト運ぶか</a></li>
+  <li><a href="#count">ループ 1 周の命令を数える</a></li>
+  <li><a href="#path">データの通り道</a></li>
+  <li><a href="#stages">段数と共有メモリ</a></li>
+  <li><a href="#tiles">タイルの選び方</a></li>
+  <li><a href="#acc">FP32 で足すと半分の速さか</a></li>
+  <li><a href="#size">大きさを変えて cuBLAS と比べる</a></li>
+</ol></nav>
+
+<article>
+<section id="ai">
+  <h2><span class="no">01</span>何回計算して何バイト運ぶか</h2>
+  <p>\(C = AB\)（\(A\) は \(M\times K\)、\(B\) は \(K\times N\)）は、掛け算と足し算を \(2MNK\) 回します。読む量は、最低でも \(A\) と \(B\) を 1 回ずつです。bf16（2 バイト）の正方行列なら、運ぶ 1 バイトあたりの計算は \(n/3\) 回で、\(n = 4096\) なら 1,365 回です。BF16 の Tensor Core のバランス点 92 FLOP/B を、はるかに超えています。</p>
+  <p>ただしこれは「どの要素も 1 回しか読まない」ときの話です。実際には、1 つのブロックが \(C\) の \(B_M \times B_N\) のタイルを受け持ちます。そして \(K\) の方向に \(B_K\) ずつ、\(A\) と \(B\) の細長い帯を読んでいきます。1 歩ごとの計算と読み込みの比は、次のとおりです。</p>
+  <div class="eq">$$I_{\text{タイル}} = \frac{2\,B_M B_N B_K}{(B_M + B_N)\,B_K \times 2\ \text{バイト}} = \frac{B_M B_N}{B_M + B_N}\ \ \text{FLOP/B}$$</div>
+  <p>128×128 なら 64 FLOP/B、64×64 なら 32 FLOP/B です。どちらも 92 より小さいので、全部を DRAM から読んだら計算の天井には届きません。届くのは、隣のブロックが同じ帯を読んでいて、L2 キャッシュに当たるからです。カーネルの <code>GROUP_M = 8</code> は、近いタイルを近い時刻に計算させて、L2 に当たりやすくする並べかえです。L2 からの帯域は、<a href="/memory#l2">メモリのページ</a>で測ったとおり {{v:l2_gbs}} GB/s ほどあります。</p>
+</section>
+
+<section id="count">
+  <h2><span class="no">02</span>ループ 1 周の命令を数える</h2>
+  <p>設定は \(B_M = B_N = 128\)、\(B_K = 64\)、<code>num_warps=8</code>、<code>num_stages=3</code> です。<code>tl.dot</code> は PTX で <code>mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32</code> になります。warp が 1 つで \(16\times16\) の \(A\) と \(16\times8\) の \(B\) を掛け、\(16\times8\) の \(C\) に足す命令です。SASS では <code>HMMA.16816.F32.BF16</code> です。1 命令で \(2\times16\times8\times16 = 4096\) 回の計算になります。</p>
+  <p>TTGIR の <code>#mma</code> を読むと、8 つの warp は \(2\times4\) に並んでいます。1 つの warp は、出力の \(64\times32\) を受け持ちます。</p>
+  <div class="eq">$$\text{HMMA}/\text{warp}/\text{周} = \frac{64}{16}\times\frac{32}{8}\times\frac{B_K}{16} = 4\times4\times4 = 64$$</div>
+  <div class="eq">$$\text{LDSM（A）} = \frac{64\times64\times2\ \text{B}}{512\ \text{B}} = 16 \qquad \text{LDSM（B）} = \frac{64\times32\times2\ \text{B}}{512\ \text{B}} = 8 \qquad \text{LDGSTS} = \frac{(128+128)\times64\times2\ \text{B}}{256\ \text{スレッド}\times16\ \text{B}} = 8$$</div>
+  <p><code>ldmatrix.x4</code>（SASS の <code>LDSM.16.M88.4</code>）は、warp で \(8\times8\) の bf16 の行列 4 枚、512 バイトを読みます。<code>cp.async</code>（<code>LDGSTS</code>）は、1 スレッドで 16 バイトです。コンパイルされた SASS のループ（番地 <code>0x18e0</code> から <code>0x2480</code> まで）を数えると、こうなりました。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>命令（SASS）</th><th class="num">式</th><th class="num">ループの中の数</th><th>役目</th></tr></thead>
+    <tr><td class="mono">HMMA.16816.F32.BF16</td><td class="num">64</td><td class="num">64</td><td>Tensor Core の積和</td></tr>
+    <tr><td class="mono">LDSM.16.M88.4</td><td class="num">16</td><td class="num">16</td><td>共有メモリ → レジスタ（A）</td></tr>
+    <tr><td class="mono">LDSM.16.MT88.4</td><td class="num">8</td><td class="num">8</td><td>同（B、転置しながら）</td></tr>
+    <tr><td class="mono">LDGSTS.E.BYPASS.128</td><td class="num">8</td><td class="num">8</td><td>グローバル → 共有メモリ（非同期）</td></tr>
+    <tr><td class="mono">DEPBAR.LE SB0, 0x2</td><td class="num">—</td><td class="num">1</td><td>非同期の写しが 2 組以下になるまで待つ</td></tr>
+    <tr><td class="mono">BAR.SYNC</td><td class="num">—</td><td class="num">1</td><td>ブロックの全 warp を待つ</td></tr>
+  </table></div>
+  <p>ブロック全体では、1 周で \(64 \times 8 = 512\) 個の HMMA、つまり \(2\times128\times128\times64\) 回の計算です。式と一致しました。レジスタは 1 スレッド 164 個で、そのうち 64 個が \(C\) の足し込み先です（\(128\times128\) の FP32 を 256 スレッドで割った数）。</p>
+  <div class="note"><b>1 周の時間を見積もる</b>表 6 の 61.7 TFLOPS（2,512 MHz）を 192 個の Tensor Core で割ると、1 個の Tensor Core は 1 クロックに 128 回の計算（FP32 で足すとき）です。HMMA 1 個は 4,096 回なので 32 クロックです。1 つの区画に warp が 2 つ、それぞれ 64 個の HMMA があるので、1 周は少なくとも \(2\times64\times32 = 4{,}096\) クロックかかります。そのあいだにブロックは 32 KiB（A と B の帯）を読みます。48 SM 合わせると、2.5 GHz で 1 秒に約 980 GB です。DRAM の 672 GB/s を超えているので、L2 に当たらなければ待つことになります。</div>
+</section>
+
+<section id="path">
+  <h2><span class="no">03</span>データの通り道</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版 15 章「Advanced optimizations for matrix multiplication」。15.4 節（レジスタのタイル）、15.6 節（バンク衝突）、15.8 節（ソフトウェアのパイプライン）が、ここの 3 つの段に当たります。</aside>
+  <figure class="fig">
+  <svg viewBox="0 0 720 210" role="img" aria-label="DRAM・L2 から cp.async で共有メモリへ、ldmatrix でレジスタへ、HMMA で積和、最後に STSM と STG で書き戻す">
+    <g font-size="12" text-anchor="middle">
+      <rect x="10" y="40" width="110" height="56" fill="rgba(91,100,112,.12)" stroke="#5b6470"/><text x="65" y="64">DRAM・L2</text><text x="65" y="82" font-size="11" fill="#5f6368">A・B の帯</text>
+      <rect x="200" y="40" width="130" height="56" fill="rgba(15,107,102,.12)" stroke="#0f6b66"/><text x="265" y="62">共有メモリ</text><text x="265" y="80" font-size="11" fill="#5f6368">2 枚を交互に（並べかえ済み）</text>
+      <rect x="410" y="40" width="120" height="56" fill="rgba(154,74,28,.12)" stroke="#9a4a1c"/><text x="470" y="64">レジスタ</text><text x="470" y="82" font-size="11" fill="#5f6368">A・B の断片</text>
+      <rect x="600" y="40" width="110" height="56" fill="rgba(122,62,143,.12)" stroke="#7a3e8f"/><text x="655" y="64">Tensor Core</text><text x="655" y="82" font-size="11" fill="#5f6368">C はレジスタに残る</text>
+    </g>
+    <g font-size="11" class="mono" text-anchor="middle" fill="#1d2125">
+      <line x1="120" y1="68" x2="198" y2="68" stroke="#1d2125" marker-end="url(#ar)"/><text x="160" y="60">LDGSTS</text><text x="160" y="112" fill="#5f6368">cp.async.cg</text><text x="160" y="126" fill="#5f6368">16 B・L1 を通らない</text>
+      <line x1="330" y1="68" x2="408" y2="68" stroke="#1d2125" marker-end="url(#ar)"/><text x="370" y="60">LDSM</text><text x="370" y="112" fill="#5f6368">ldmatrix.x4</text><text x="370" y="126" fill="#5f6368">warp で 512 B</text>
+      <line x1="530" y1="68" x2="598" y2="68" stroke="#1d2125" marker-end="url(#ar)"/><text x="564" y="60">HMMA</text><text x="564" y="112" fill="#5f6368">mma.sync</text><text x="564" y="126" fill="#5f6368">m16n8k16</text>
+    </g>
+    <g font-size="11.5">
+      <text x="10" y="168">最後に一度だけ：C（FP32）→ bf16 に詰める <tspan class="mono">F2FP.BF16.F32.PACK_AB</tspan> → 共有メモリで並べかえ <tspan class="mono">STSM</tspan> → 16 B ずつ書く <tspan class="mono">STG.E.128</tspan></text>
+      <text x="10" y="192" fill="#5f6368">LDGSTS は「読む命令」と「書く命令」を 1 つにしたもの。データはレジスタを通らず、待つ必要もない（終わったかは DEPBAR で確かめる）。</text>
+    </g>
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2125"/></marker></defs>
+  </svg>
+  </figure>
+  <p><code>cp.async</code> と <code>ldmatrix</code> は Ampere（sm_80）で入った命令です。5070（sm_120）の行列積は、Ampere と同じ道具立てでできています。Hopper（sm_90）の <code>wgmma</code> や、B200（sm_100）の <code>tcgen05</code> と Tensor Memory は、PTX ISA 8.7 によると 5070 では使えません。くわしくは<a href="/compiler#gens">コンパイラのページ</a>で比べます。</p>
+</section>
+
+<section id="stages">
+  <h2><span class="no">04</span>段数と共有メモリ</h2>
+  <p><code>num_stages</code> は、何周先までデータを読みに行っておくかを決めます。<code>num_stages=3</code> の TTGIR を見ると、共有メモリの箱は 3 枚ではなく 2 枚でした。</p>
+  <div class="codehead"><span>matmul.ttgir（抜粋）</span><span>num_stages=3、sm_120</span></div>
+  <pre class="code">%a = ttg.local_alloc : () -&gt; !ttg.memdesc&lt;<mark>2</mark>x128x64xbf16, #shared, #smem, mutable&gt;
+%b = ttg.local_alloc : () -&gt; !ttg.memdesc&lt;<mark>2</mark>x64x128xbf16, #shared, #smem, mutable&gt;
+<span class="c">// ループの前に 2 周ぶんを先に読み始める（async_copy を 2 組）</span>
+scf.for ... {
+  %a_92 = ttg.<mark class="s">async_wait</mark> %a_83, %b_85 {num = 2 : i32}      <span class="c">// 古い組が届くまで待つ</span>
+  %a_94 = ttg.<mark class="l">local_load</mark> %a_93 ...  -&gt; tensor&lt;128x64xbf16, #ttg.dot_op&lt;{opIdx = 0, ...}&gt;&gt;
+  %b_96 = ttg.<mark class="l">local_load</mark> %b_95 ...  -&gt; tensor&lt;64x128xbf16, #ttg.dot_op&lt;{opIdx = 1, ...}&gt;&gt;
+  %acc_97 = <mark class="t">tt.dot</mark> %a_94, %b_96, %arg10 ...
+  %a_112 = ttg.<mark>async_copy_global_to_local</mark> ...           <span class="c">// いま空いた箱に、2 周先を読む</span>
+}</pre>
+  <p>理由は、データが共有メモリからレジスタに移ってから掛け算をするからです。<code>local_load</code>（= <code>ldmatrix</code>）で箱の中身をレジスタに取り出せば、その箱はもう要りません。だから掛け算と同時に、同じ箱へ次のデータを書きはじめられます。段数が \(S\) なら、箱は \(S-1\) 枚で足ります。</p>
+  <div class="tablewrap"><table>
+    <caption>128×128×64・bf16 の共有メモリ（Triton 3.6 のコンパイル結果。上限は 101,376 B）</caption>
+    <thead><tr><th>num_stages</th><th class="num">箱の枚数</th><th class="num">sm_120 の共有メモリ</th><th class="num">素朴な式 S×(B_M+B_N)×B_K×2</th></tr></thead>
+    <tr><td>1</td><td class="num">1</td><td class="num">32,768</td><td class="num">32,768</td></tr>
+    <tr><td>2</td><td class="num">1</td><td class="num">32,768</td><td class="num">65,536</td></tr>
+    <tr><td>3</td><td class="num">2</td><td class="num">65,536</td><td class="num">98,304</td></tr>
+    <tr><td>4</td><td class="num">3</td><td class="num">98,304</td><td class="num">131,072（超える）</td></tr>
+    <tr><td>5</td><td class="num">4</td><td class="num">131,072（超える）</td><td class="num">163,840（超える）</td></tr>
+  </table></div>
+  <p>Hopper 向け（sm_90）に同じカーネルをコンパイルすると、<code>num_stages=3</code> で箱は 3 枚、98,304 B でした。<code>wgmma</code> は共有メモリから直接読んで掛けるので、掛け算が終わるまで箱を空けられないからです。「段数ぶんの箱」と見積もる道具の式は、Hopper では合っていますが、5070 では 1 段ぶん多く見積もります。そのため、本当は入る設定を捨ててしまいます。</p>
+  <div class="predict"><b>予想</b>
+    <p>段数 1 は先読みなし（読み終わるまで Tensor Core が待つ）なので遅いはずです。2 以上で読み込みと計算が重なり、速くなるはずです。どこかで頭打ちになり、増やしすぎると共有メモリが増えて、1 SM に載るブロックが減るはずです。</p>
+    <p class="got"><b>測ると</b>{{v:stages_summary}}</p>
+  </div>
+  {{chart:stages}}
+</section>
+
+<section id="tiles">
+  <h2><span class="no">05</span>タイルの選び方</h2>
+  <p>4096×4096×4096 の bf16 で、\(B_M, B_N \in \{64, 128, 256\}\)、\(B_K \in \{32, 64\}\)、warp 4・8、段数 2〜5 のうち、共有メモリに入る {{v:mmcfg_n}} 通りを全部測りました。</p>
+  {{chart:mmcfg}}
+  <p>{{v:mmcfg_summary}}</p>
+  {{v:mmcfg_table}}
+</section>
+
+<section id="acc">
+  <h2><span class="no">06</span>FP32 で足すと半分の速さか</h2>
+  <p>ホワイトペーパーの表 6 によると、5070 の FP16 の Tensor Core は、FP16 で足し込むと 123.5 TFLOPS、FP32 で足し込むと 61.7 TFLOPS です。GeForce では、FP32 の足し込みの速さが半分に絞られています。入力が fp16 なら、Triton では <code>tl.dot(a, b, acc, out_dtype=tl.float16)</code> と書くと FP16 で足し込みます（bf16 の <code>mma</code> には FP32 の足し込みしかないので、bf16 では書けません）。コンパイルすると、命令はこう変わりました。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>入力・足し込み</th><th>PTX</th><th>SASS</th><th class="num">レジスタ</th></tr></thead>
+    <tr><td>bf16・FP32</td><td class="mono">mma.sync…m16n8k16…f32.bf16.bf16.f32</td><td class="mono">HMMA.16816.F32.BF16</td><td class="num">164</td></tr>
+    <tr><td>fp16・FP32</td><td class="mono">mma.sync…m16n8k16…f32.f16.f16.f32</td><td class="mono">HMMA.16816.F32</td><td class="num">164</td></tr>
+    <tr><td>fp16・FP16</td><td class="mono">mma.sync…m16n8k16…f16.f16.f16.f16</td><td class="mono">HMMA.16816.F16</td><td class="num">126</td></tr>
+    <tr><td>fp8 e4m3・FP32（B_K=128）</td><td class="mono">mma.sync…m16n8k32…f32.e4m3.e4m3.f32</td><td class="mono">QMMA.16832.F32.E4M3.E4M3</td><td class="num">225</td></tr>
+  </table></div>
+  <p>FP16 で足すと、\(C\) の足し込み先が半分の大きさになるので、レジスタも減ります。fp8 は k が 32 の別の命令（QMMA）で、1 命令の計算は 2 倍です。</p>
+  <div class="predict"><b>予想</b>
+    <p>表のとおりなら、FP16 で足し込む版は FP32 の版の 2 倍近く速いはずです（足し込みの精度は落ちます）。fp8（e4m3）は FP32 で足し込んでも 123.5 TFLOPS なので、bf16 の 2 倍のはずです。</p>
+    <p class="got"><b>測ると</b>{{v:acc_summary}}</p>
+  </div>
+</section>
+
+<section id="size">
+  <h2><span class="no">07</span>大きさを変えて cuBLAS と比べる</h2>
+  <p>正方行列の大きさを 256 から 8,192 まで変えて、Triton（6 つの設定から最速）と PyTorch の <code>a @ b</code>（cuBLAS）を比べました。</p>
+  {{chart:mmsq}}
+  <p>{{v:mmsq_summary}}</p>
+</section>
+</article>

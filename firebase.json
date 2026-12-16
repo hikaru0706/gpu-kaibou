@@ -1,0 +1,13 @@
+{
+  "hosting": {
+    "site": "gpu-kaibou",
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*"],
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "headers": [
+      {"source": "**/*.html", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
+      {"source": "**/*.@(js|css)", "headers": [{"key": "Cache-Control", "value": "public, max-age=3600"}]}
+    ]
+  }
+}

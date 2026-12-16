@@ -1,0 +1,93 @@
+<!--title: FlashAttention：N×N を作らずに注意を計算する-->
+<!--desc: 注意（attention）の N×N の行列をメモリに作らずに計算する FlashAttention の前向きを Triton で書き、オンライン softmax の式を導き、sm_120 の SASS（HMMA 128 個・MUFU.EX2 68 個・レジスタ 228 個）と、素朴な実装・PyTorch の scaled_dot_product_attention との速さとメモリを RTX 5070 で比べる。-->
+<div class="hero">
+  <p class="eyebrow">FlashAttention ・ attn_kernel ・ fp16</p>
+  <h1>FlashAttention</h1>
+  <p class="lead">ここまでの部品が全部出てくるのが、注意（attention）の計算です。素直に書くと、系列の長さ N の 2 乗の大きさの行列をメモリに作り、何度も往復させます。FlashAttention は、その行列を作らずに済ませます。鍵になるのは <a href="/softmax">softmax のページ</a>の最大と合計を、少しずつ更新する式です。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#naive">素直な注意は何を運ぶか</a></li>
+  <li><a href="#online">オンライン softmax の式</a></li>
+  <li><a href="#kernel">カーネル</a></li>
+  <li><a href="#sass">命令を数える</a></li>
+  <li><a href="#measure">測る</a></li>
+</ol></nav>
+
+<article>
+<section id="naive">
+  <h2><span class="no">01</span>素直な注意は何を運ぶか</h2>
+  <p>1 つの頭（head）について、\(Q, K, V\) は \(N \times d\) の行列です。注意の出力は次のとおりです。</p>
+  <div class="eq">$$S = \frac{QK^\top}{\sqrt{d}} \in \R^{N\times N} \qquad P = \operatorname{softmax}_{\text{行}}(S) \qquad O = PV \in \R^{N\times d}$$</div>
+  <p>素直に書くと、\(S\) と \(P\) をメモリに書いて読み戻します。\(N = 8192\)、\(d = 64\)、16 頭、fp16 なら、\(S\) だけで \(16\times8192^2\times2\) バイト ＝ 2 GiB です。運ぶ量は、計算の量（\(4N^2 d\) 回）に比べて大きくなります。</p>
+  <div class="eq">$$\text{運ぶ量（素直）} \approx \underbrace{N^2}_{S\ \text{を書く}} + \underbrace{2N^2}_{\text{softmax}} + \underbrace{N^2}_{P\ \text{を読む}} = 4N^2\ \text{要素} \qquad \frac{4N^2 d\ \text{FLOP}}{4N^2 \times 2\ \text{B}} = \frac{d}{2} = 32\ \text{FLOP/B}$$</div>
+  <p>32 FLOP/B は、Tensor Core のバランス点 92 FLOP/B よりずっと下なので、メモリで頭打ちになります。</p>
+</section>
+
+<section id="online">
+  <h2><span class="no">02</span>オンライン softmax の式</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版 20.5 節「Flash attention」。Milakov・Gimelshein「Online normalizer calculation for softmax」（arXiv 1805.02867）は 4 ページ。FlashAttention（Dao ほか、NeurIPS 2022）は、運ぶ量を数えて \(\Theta(N^2 d^2 / M)\)（\(M\) は SRAM の大きさ）を示しています。</aside>
+  <p>\(S\) の 1 行を、長さ \(B_N\) の塊に分けて順に見ていきます。途中までの最大 \(m\)、指数の合計 \(\ell\)、重みつきの和 \(o\)（長さ \(d\) のベクトル）を持っておき、塊 \(j\) が来るたびに更新します（Milakov・Gimelshein 2018、Dao ほか 2022）。</p>
+  <div class="eq">$$m^{(j)} = \max\!\Big(m^{(j-1)},\ \max_{k \in j} s_k\Big)$$
+  $$\ell^{(j)} = e^{\,m^{(j-1)} - m^{(j)}}\,\ell^{(j-1)} + \sum_{k\in j} e^{\,s_k - m^{(j)}} \qquad o^{(j)} = e^{\,m^{(j-1)} - m^{(j)}}\,o^{(j-1)} + \sum_{k\in j} e^{\,s_k - m^{(j)}}\,v_k$$</div>
+  <p>正しいことは、帰納法で確かめられます。塊 \(j-1\) までで \(\ell^{(j-1)} = \sum_{k \le j-1} e^{s_k - m^{(j-1)}}\) が成り立っているとします。これに \(e^{m^{(j-1)} - m^{(j)}}\) を掛けると、どの項も \(e^{s_k - m^{(j)}}\) になります。新しい塊の項を足せば、\(\ell^{(j)} = \sum_{k \le j} e^{s_k - m^{(j)}}\) です。\(o\) も同じです。最後に割れば、ふつうの softmax と一致します。</p>
+  <div class="eq">$$O_i = \frac{o^{(T)}}{\ell^{(T)}} = \frac{\sum_k e^{s_k - m}\, v_k}{\sum_k e^{s_k - m}} = \sum_k \operatorname{softmax}(s)_k\, v_k$$</div>
+  <p>これで、\(S\) の行を全部覚えておく必要がなくなりました。1 つのブロックは \(Q\) の \(B_M\) 行を持ち、\(K\) と \(V\) を \(B_N\) 行ずつ読み、\(m\)・\(\ell\)・\(o\) をレジスタの中だけで更新します。</p>
+</section>
+
+<section id="kernel">
+  <h2><span class="no">03</span>カーネル</h2>
+  <div class="codehead"><span>tools/kernels.py（因果マスクなしの前向き）</span><span>Triton のチュートリアル 06 を短くしたもの</span></div>
+  <pre class="code">q = tl.load(Q + ...)                                 <span class="c"># Q の 128 行はずっと持つ</span>
+m_i = tl.full([BM], -float('inf'), dtype=tl.float32)
+l_i = tl.zeros([BM], dtype=tl.float32)
+acc = tl.zeros([BM, D], dtype=tl.float32)
+qk_scale = sm_scale * 1.44269504                     <span class="c"># log2(e) を先に掛けておく</span> <b class="n">1</b>
+for start_n in range(0, N_CTX, BN):
+    kt = tl.load(K + ...)                            <span class="c"># Kᵀ の 64 列</span>
+    s = <mark class="t">tl.dot(q, kt)</mark> * qk_scale                     <span class="c"># 128×64 の S の塊</span>
+    m_new = tl.maximum(m_i, tl.max(s, 1))
+    p = <mark>tl.math.exp2</mark>(s - m_new[:, None])             <b class="n">2</b>
+    alpha = tl.math.exp2(m_i - m_new)                <span class="c"># 古い分の縮め率</span>
+    l_i = l_i * alpha + tl.sum(p, 1)
+    acc = acc * alpha[:, None]
+    v = tl.load(V + ...)
+    acc = <mark class="t">tl.dot(p.to(v.dtype), v, acc)</mark>              <span class="c"># P の塊 × V</span> <b class="n">3</b>
+    m_i = m_new
+acc = acc / l_i[:, None]</pre>
+  <ol class="notes">
+    <li>\(e^{x} = 2^{x \log_2 e}\) です。\(\log_2 e\) を倍率に先に掛けておけば、ループの中は <code>MUFU.EX2</code>（2 の累乗）だけで済みます。</li>
+    <li>\(m\) を引いてから指数を取るので、値はいつも 1 以下です。fp16 に戻してもあふれません。</li>
+    <li>\(P\) を fp16 にして、もう一度 Tensor Core で \(V\) と掛けます。\(P\) はレジスタからレジスタへ渡され、メモリには出ません。</li>
+  </ol>
+</section>
+
+<section id="sass">
+  <h2><span class="no">04</span>命令を数える</h2>
+  <p>\(B_M = 128\)、\(B_N = 64\)、\(d = 64\)、<code>num_warps=4</code>、段数 3 でコンパイルしました。TTGIR の <code>#mma</code> は <code>warpsPerCTA = [4, 1]</code> なので、1 つの warp が \(Q\) の 32 行を受け持ちます。</p>
+  <div class="eq">$$\underbrace{\tfrac{32}{16}\times\tfrac{64}{8}\times\tfrac{64}{16}}_{S = QK^\top\ \text{の塊}} + \underbrace{\tfrac{32}{16}\times\tfrac{64}{8}\times\tfrac{64}{16}}_{PV} = 64 + 64 = 128\ \text{HMMA} \qquad \underbrace{\tfrac{32\times64}{32}}_{p} + \underbrace{4}_{\alpha} = 68\ \text{MUFU.EX2}$$</div>
+  <div class="tablewrap"><table>
+    <caption>attn.sass（sm_120）に出てくる主な命令の数</caption>
+    <thead><tr><th>命令</th><th class="num">数</th><th>何をしているか</th></tr></thead>
+    <tr><td class="mono">HMMA.16816.F32</td><td class="num">128</td><td>QKᵀ と PV の積和（fp16 を FP32 で足す）</td></tr>
+    <tr><td class="mono">MUFU.EX2</td><td class="num">68</td><td>p の 64 個と α の 4 個（1 スレッドが 4 行ぶんを持つ）</td></tr>
+    <tr><td class="mono">FMUL</td><td class="num">328</td><td>倍率を掛ける・acc を α で縮める</td></tr>
+    <tr><td class="mono">FMNMX</td><td class="num">72</td><td>行の最大</td></tr>
+    <tr><td class="mono">LDSM.16.M88.4</td><td class="num">32</td><td>共有メモリの K・V をレジスタへ</td></tr>
+    <tr><td class="mono">LDGSTS.E.BYPASS.128</td><td class="num">24</td><td>K・V の先読み</td></tr>
+  </table></div>
+  <p>レジスタは 1 スレッド 228 個（上限は 255）、共有メモリは 49,152 B でした（Q が 1 枚、K と V が 2 枚ずつ、各 16 KiB）。<a href="/jikkou#occ">占有率の式</a>に入れると、1 SM に 2 ブロック（8 warp、占有率 17%）です。レジスタと共有メモリの両方が、ちょうど 2 ブロックで尽きます。</p>
+  <div class="note"><b>exp は足を引っぱるか</b>1 つの区画の SFU は 4 個なので、warp の <code>MUFU.EX2</code> 1 回（32 レーン）に 8 クロックかかります。1 周 68 回で 544 クロックです。一方、HMMA は 128 回で、FP32 で足すとき 1 回 32 クロックなので 4,096 クロックです。5070 では、exp は Tensor Core の 1 割ほどで、HMMA の陰に隠れる大きさです。FlashAttention-3（Shah ほか 2024）が「exp が詰まる」と言っているのは、Tensor Core がずっと速い H100 の話です。</div>
+</section>
+
+<section id="measure">
+  <h2><span class="no">05</span>測る</h2>
+  <p>16 頭、\(d = 64\)、fp16 で、系列の長さ \(N\) を 512 から 16,384 まで変えました。比べる相手は 2 つです。素直な実装（<code>q @ kᵀ</code> → <code>softmax</code> → <code>@ v</code>）と、PyTorch の <code>scaled_dot_product_attention</code>（中で FlashAttention 型のカーネルを選びます）です。Triton は 5 つの設定から最速を取りました。答えは、どれも PyTorch と比べて確かめています（最大の誤差 {{v:attn_maxerr}}）。</p>
+  <div class="predict"><b>予想</b>
+    <p>\(N = 8192\) で、計算は \(4N^2 d \times 16 = 275\) GFLOP です。fp16 を FP32 で足す Tensor Core の 61.7 TFLOPS なら、少なくとも 4.5 ms かかります。素直な実装は、\(S\) と \(P\) を合わせて 4N² 要素 × 2 バイト × 16 頭 ＝ 8.6 GB を運ぶので、672 GB/s で 12.8 ms 以上かかるはずです。Triton は計算で頭打ち、素直な実装はメモリで頭打ちになり、3 倍ほどの差が出るはずです。</p>
+    <p class="got"><b>測ると</b>{{v:attn_summary}}</p>
+  </div>
+  {{chart:attn}}
+  {{v:attn_table}}
+</section>
+</article>

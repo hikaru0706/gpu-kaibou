@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>読む順と教材：本・公式資料・論文を、このノートのどこに使うか｜GPU 解剖ノート</title>
+<meta name="description" content="GPU を徹底的に理解するための本（PMPP 第 5 版、Hennessy・Patterson）、NVIDIA の公式資料（PTX ISA、CUDA C++ Programming Guide、Best Practices、CUDA Binary Utilities、Nsight Compute）、実測の論文（Volta・Turing・Ampere・Blackwell）と Triton の論文を、このノートの各ページのどの話に使うかで並べ、読む順と、5070 で次に試すことをまとめる。">
+<link rel="canonical" href="https://gpu-kaibou.web.app/yomu">
+<meta property="og:title" content="読む順と教材：本・公式資料・論文を、このノートのどこに使うか｜GPU 解剖ノート">
+<meta property="og:description" content="GPU を徹底的に理解するための本（PMPP 第 5 版、Hennessy・Patterson）、NVIDIA の公式資料（PTX ISA、CUDA C++ Programming Guide、Best Practices、CUDA Binary Utilities、Nsight Compute）、実測の論文（Volta・Turing・Ampere・Blackwell）と Triton の論文を、このノートの各ページのどの話に使うかで並べ、読む順と、5070 で次に試すことをまとめる。">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://gpu-kaibou.web.app/yomu">
+<meta property="og:image" content="https://gpu-kaibou.web.app/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.19.0/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false,ignoredClasses:['code','anno']})"></script>
+<link rel="stylesheet" href="/style.css">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<header class="site"><div class="wrap"><a class="logo" href="/">GPU 解剖ノート<span>RTX 5070 · GB205 · sm_120</span></a><nav><a href="/">トップ</a><a href="/jikkou">実行</a><a href="/memory">メモリ</a><a href="/softmax">softmax</a><a href="/gyouretsu">行列積</a><a href="/compiler">コンパイラ</a><a href="/attention">Attention</a><a href="/yomu" aria-current="page">読む順</a></nav></div></header>
+<main class="wrap">
+<div class="hero">
+  <p class="eyebrow">読む順 ・ 本 ・ 公式資料 ・ 論文</p>
+  <h1>読む順と教材</h1>
+  <p class="lead">このノートは、本や資料の代わりではなく、読むための足場です。各ページで出てきた話が、どの本のどの節に書いてあるかを並べます。資料は全部を通して読む必要はありません。命令や数字を確かめる辞書として引くものも多いので、その使い方も書いておきます。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#order">読む順</a></li>
+  <li><a href="#map">ページと教材の対応</a></li>
+  <li><a href="#refs">辞書として引く資料</a></li>
+  <li><a href="#papers">論文のはしご</a></li>
+  <li><a href="#next">5070 で次に試すこと</a></li>
+</ol></nav>
+
+<article>
+<section id="order">
+  <h2><span class="no">01</span>読む順</h2>
+  <ol>
+    <li><b>PMPP 第 5 版の 4〜6 章</b>（Hwu・Kirk・El Hajj「Programming Massively Parallel Processors」）。4 章が実行（warp・スケジューリング・占有率）、5 章がメモリとタイル、6 章が性能の勘どころ（まとめ読み・待ち時間・バンク衝突・二重の先読み）です。このノートの<a href="/jikkou">実行</a>と<a href="/memory">メモリ</a>のページは、この 3 章を 5070 で確かめたものです。</li>
+    <li><b>Hennessy・Patterson の GPU の章</b>。「Computer Architecture: A Quantitative Approach」第 7 版の 4.4 節「Graphics Processing Units」が、ベクトル機・SIMD との比較の中で GPU を位置づけます。もっと短く読むなら、Patterson・Hennessy の教科書の付録「Graphics and Computing GPUs」（Nickolls・Kirk）です。PTX の命令の表と、CUDA → PTX → SASS の例があります。</li>
+    <li><b>PMPP の 10 章（集計）・15 章（行列積の最適化）・20 章（LLM）</b>。<a href="/softmax">softmax</a>、<a href="/gyouretsu">行列積</a>、<a href="/attention">FlashAttention</a>のページに当たります。</li>
+    <li><b>Triton の論文</b>（Tillet・Kung・Cox、MAPL 2019、10 ページ）を読んでから、<a href="/compiler">コンパイラのページ</a>で今の実装（MLIR、TTGIR）の出力と比べます。</li>
+    <li><b>実測の論文</b>（Jia ほかの Volta・Turing、Abdelkhalik ほかの Ampere、Jarmusch ほかの Blackwell）で、SASS と測り方の背景を固めます。</li>
+  </ol>
+</section>
+
+<section id="map">
+  <h2><span class="no">02</span>ページと教材の対応</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>ページの話</th><th>本・資料の場所</th></tr></thead>
+    <tr><td><a href="/">トップ</a>：SM の中身、5070 の数字</td><td>NVIDIA RTX Blackwell GPU Architecture ホワイトペーパー（SM の節、付録 C の表 6）／CUDA C++ Programming Guide 20.10 節「Compute Capability 12.0」と表 27</td></tr>
+    <tr><td><a href="/jikkou#layout">配列とスレッド</a>・<a href="/jikkou#warp">warp と SIMT</a></td><td>PMPP 4.1〜4.5 節／Programming Guide 7.1 節「SIMT Architecture」</td></tr>
+    <tr><td><a href="/jikkou#hide">待ちの印</a></td><td>Jia ほか（Volta）2.1 節「Control information」・2.2 節「Scheduler」</td></tr>
+    <tr><td><a href="/jikkou#occ">占有率</a></td><td>PMPP 4.6・4.7 節、5.6 節／CUDA C++ Best Practices Guide の占有率の節</td></tr>
+    <tr><td><a href="/jikkou#waves">波</a></td><td>Osama ほか「Stream-K」（PPoPP 2023）</td></tr>
+    <tr><td><a href="/memory#coalesce">まとめ読み</a>・<a href="/memory#stride">番地を離す</a></td><td>PMPP 6.1・6.3 節／Best Practices 10.2.1 節「Coalesced Access to Global Memory」</td></tr>
+    <tr><td><a href="/memory#latency">待ち時間の階段</a>・<a href="/memory#l2">L2 の崖</a></td><td>Jia ほか（Volta）3 章「Memory hierarchy」／「Computer Systems: A Programmer's Perspective」6 章（記憶の階層）</td></tr>
+    <tr><td><a href="/memory#little">リトルの法則</a></td><td>PMPP 6.2 節「Hiding memory latency」／Volkov の博士論文「Understanding Latency Hiding on GPUs」（UCB/EECS-2016-143）</td></tr>
+    <tr><td><a href="/softmax#tree">warp の中の集計</a></td><td>PMPP 10.7・10.8 節／PTX ISA の <code>shfl.sync</code>・<code>bar.sync</code></td></tr>
+    <tr><td><a href="/gyouretsu#count">HMMA を数える</a></td><td>PTX ISA 9.7.14 節「Warp Level Matrix Multiply-Accumulate」（m16n8k16 の断片の図）／Jia ほか（Volta）4.3 節「Tensor cores」</td></tr>
+    <tr><td><a href="/gyouretsu#stages">段数と共有メモリ</a></td><td>PMPP 6.7 節「Double buffering」・15.8 節「Software pipelining」／PTX ISA の <code>cp.async</code></td></tr>
+    <tr><td><a href="/compiler#swizzle">バンク衝突と並べかえ</a></td><td>PMPP 6.4 節・15.6 節</td></tr>
+    <tr><td><a href="/compiler#gens">世代の違い</a></td><td>PTX ISA 8.7 の <code>wgmma</code>（sm_90a）・<code>tcgen05</code>（sm_100a）・<code>mma</code> の <code>.kind</code>（sm_120a）の Target ISA Notes</td></tr>
+    <tr><td><a href="/attention">FlashAttention</a></td><td>PMPP 20.5 節／Milakov・Gimelshein 2018／Dao ほか 2022・2024</td></tr>
+  </table></div>
+</section>
+
+<section id="refs">
+  <h2><span class="no">03</span>辞書として引く資料</h2>
+  <ul>
+    <li><b>PTX ISA</b>（NVIDIA、版 8.7 で約 750 ページ）。通読はしません。<code>ld.global</code>・<code>shfl.sync</code>・<code>bar.sync</code>・<code>cp.async</code>・<code>ldmatrix</code>・<code>mma</code> を索引から引きます。5 章（状態空間と型）と 9 章（命令）が本体です。各命令の終わりの「Target ISA Notes」に、どの世代で使えるかが書いてあります。</li>
+    <li><b>CUDA Binary Utilities</b>（cuobjdump・nvdisasm の文書）。SASS の命令の一覧が世代ごとにあります。<code>HMMA</code>・<code>LDGSTS</code>・<code>LDSM</code>・<code>MUFU</code> の意味はここで引きます。</li>
+    <li><b>CUDA C++ Programming Guide</b>。表 27（世代ごとの上限）と、20 章の世代ごとの節。数字を書くときは、必ずここかドライバの値で確かめます。</li>
+    <li><b>CUDA C++ Best Practices Guide</b>（約 120 ページ）。最適化の順番（まず帯域、次に占有率、最後に命令）の手引きです。</li>
+    <li><b>Nsight Compute の Kernel Profiling Guide</b>。ncu の指標（<code>dram__throughput</code>、待ちの理由など）の定義です。このノートでは計数器が使えなかったので、使える環境で同じ実験を測り直すときに読みます。</li>
+  </ul>
+</section>
+
+<section id="papers">
+  <h2><span class="no">04</span>論文のはしご</h2>
+  <p>やさしい順に 7 段です。各段で論文を読み、5070 で実験し、合格したら次へ進みます。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>段</th><th>論文</th><th>5070 での合格の目安</th></tr></thead>
+    <tr><td>1 見積もる</td><td>Williams ほか「Roofline」（CACM 2009）／Volkov 博士論文（2016）</td><td>カーネルを走らせる前に、メモリ側か計算側かを当てる。このノートの<a href="/memory#little">リトルの法則</a>の予想</td></tr>
+    <tr><td>2 ハードを測る</td><td>Wong ほか（ISPASS 2010）／Jia ほか（Volta 2018）／Abdelkhalik ほか（Ampere、arXiv 2208.11174）／Jarmusch ほか（Blackwell、arXiv 2507.10789）</td><td>L1・L2・DRAM の待ち時間、共有メモリの上限、バンク衝突を自分で測り、論文の RTX 5080 の値と比べて違いを説明する</td></tr>
+    <tr><td>3 古典のカーネル</td><td>Volkov・Demmel（SC08）／Merrill・Garland（decoupled look-back の scan）／Milakov・Gimelshein（online softmax）／Osama ほか（Stream-K）</td><td>行列積・scan・softmax を何も見ずに書き、基準（cuBLAS・コピー・torch）の何割かを測る。残った差の理由を言える</td></tr>
+    <tr><td>4 コンパイラ</td><td>Tillet ほか（Triton、MAPL 2019）／Ragan-Kelley ほか（Halide、PLDI 2013）</td><td>自分のカーネルを TTIR → SASS と追い、共有メモリの量を説明できる（<a href="/gyouretsu#stages">段数 − 1 枚</a>）</td></tr>
+    <tr><td>5 LLM の推論</td><td>Dao ほか（FlashAttention 1・2）／Shah ほか（FlashAttention-3）／Kwon ほか（PagedAttention）／DeepSeek-V2（MLA）／Ye ほか（FlashInfer）</td><td>デコードの 1 つの形で、運ぶバイト数から時間を予想し、測って差を説明する</td></tr>
+    <tr><td>6 低い精度</td><td>Micikevicius ほか（混合精度 2018、FP8 2022）／Rouhani ほか（MX 形式 2023）</td><td>fp8・fp4 の行列積で、fp32 との誤差を丸めの式から予想して当てる</td></tr>
+    <tr><td>7 最前線と判定</td><td>その時点の新しいカーネルの論文</td><td>AI が書いたカーネルの間違いと遅さを指摘できる</td></tr>
+  </table></div>
+</section>
+
+<section id="next">
+  <h2><span class="no">05</span>5070 で次に試すこと</h2>
+  <ul>
+    <li><b>TMA で書き直す</b>：行列積をテンソル記述子（<code>tl.make_tensor_descriptor</code>）で書くと、sm_120 でも <code>cp.async.bulk.tensor</code> が出るか。共有メモリの枚数と速さはどう変わるか。</li>
+    <li><b>fp4 の mma</b>：sm_120a だけにある <code>mma.sync</code> の <code>.kind::mxf4</code>（ブロックごとの倍率つき）を Triton の <code>tl.dot_scaled</code> から出し、表 6 の FP4 の 493.9 TFLOPS にどこまで近づくか。</li>
+    <li><b>バンク衝突をわざと起こす</b>：<code>#shared</code> の並べかえがない形を CUDA で書き、<code>ldmatrix</code> の時間が何倍になるかを測る。</li>
+    <li><b>計数器が使える環境で</b>：ncu で <code>dram__bytes</code> と L2 の当たり率を取り、このノートの「L2 に当たるから計算の天井に届く」という説明を数字で確かめる。</li>
+  </ul>
+</section>
+</article>
+
+<nav class="pager"><a href="/attention"><small>← 前へ</small>FlashAttention</a></nav>
+</main>
+<footer><div class="wrap"><p><b>GPU 解剖ノート</b> ・ 計測は RTX 5070（GB205、sm_120、ドライバ 580）・Triton 3.6.0・PyTorch 2.11（CUDA 13.0）で行いました。コンパイルの各段は、このサイトのカーネルを Triton 3.6.0 で sm_120 向けにコンパイルしたものをそのまま載せています。仕様の数字は NVIDIA の公開資料（RTX Blackwell GPU Architecture ホワイトペーパー、CUDA C++ Programming Guide、PTX ISA 8.7）と、ドライバに問い合わせた値です。測った数字と、資料の数字は分けて書いています。</p><p>関連：<a href="https://manabi-no-note.web.app/lab/gpu/">GPU の山</a>（ブラウザで帯域を測る）・<a href="https://manabi-no-note.web.app/lab/ptx/">PTX を 1 行ずつ読む</a>・<a href="https://manabi-no-note.web.app/sentan/gpu">先端技術ノート GPU</a>・<a href="https://rtmdet-note.web.app/">RTMDet を読む</a></p></div></footer>
+<script src="/charts.js" defer></script>
+</body>
+</html>

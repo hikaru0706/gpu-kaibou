@@ -1,0 +1,80 @@
+/*0000*/ LDC R1, c[0x0][0x37c]                         &wr=0x0            ?trans1
+/*0010*/ LDCU UR4, c[0x0][0x390]                       &wr=0x1            ?trans1
+/*0020*/ LDCU UR5, c[0x0][0x394]                       &wr=0x2            ?trans1
+/*0030*/ LDCU.64 UR6, c[0x0][0x358]                    &wr=0x3            ?trans1
+/*0040*/ UISETP.GE.AND UP0, UPT, UR4, 0x1, UPT         &req={1}           ?trans1
+/*0050*/ MOV R9, UR5                                   &req={2}           ?WAIT8_END_GROUP
+/*0060*/ BRA.U !UP0, 0x400                             &req={3}           ?trans5
+/*0070*/ LDCU UR4, c[0x0][0x390]                       &wr=0x1            ?trans1
+/*0080*/ LDCU.64 UR10, c[0x0][0x380]                   &wr=0x2            ?trans1
+/*0090*/ UPLOP3.LUT UP0, UPT, UPT, UPT, UPT, 0x80, 0x8                    ?trans1
+/*00a0*/ UISETP.GT.U32.AND UP1, UPT, UR4, URZ, UPT     &req={1}           ?WAIT9_END_GROUP
+/*00b0*/ BRA.U UP1, 0x130                              &req={2}           ?trans5
+/*00c0*/ LDCU.64 UR8, c[0x0][0x380]                    &wr=0x1            ?trans1
+/*00d0*/ IMAD.HI R3, R9, 0x4, RZ                                          ?WAIT4_END_GROUP
+/*00e0*/ IMAD.SHL.U32 R2, R9, 0x4, RZ                                     ?WAIT5_END_GROUP
+/*00f0*/ IADD.64 R2, R2, UR8                           &req={1}           ?WAIT6_END_GROUP
+/*0100*/ LDG.E R9, desc[UR6][R2.64]                    &rd=0x1 &wr=0x5    ?trans1
+/*0110*/ UIADD3 UR4, UPT, UPT, UR4, -0x1, URZ                             ?trans1
+/*0120*/ UPLOP3.LUT UP0, UPT, UPT, UPT, UPT, 0x40, 0x4                    ?WAIT11_END_GROUP
+/*0130*/ UISETP.GT.AND UP1, UPT, UR4, 0x3, UPT                            ?WAIT9_END_GROUP
+/*0140*/ BRA.U !UP1, 0x2a0                                                ?trans5
+/*0150*/ LDCU.64 UR8, c[0x0][0x380]                    &wr=0x2            ?trans1
+/*0160*/ UPLOP3.LUT UP0, UPT, UPT, UPT, UPT, 0x40, 0x4                    ?WAIT11_END_GROUP
+/*0170*/ IMAD.HI R3, R9, 0x4, RZ                       &req={5,1}         ?WAIT4_END_GROUP
+/*0180*/ IMAD.SHL.U32 R2, R9, 0x4, RZ                                     ?WAIT5_END_GROUP
+/*0190*/ IADD.64 R2, R2, UR8                           &req={2}           ?WAIT7_END_GROUP
+/*01a0*/ LDG.E R2, desc[UR6][R2.64]                    &wr=0x2            ?trans2
+/*01b0*/ SHF.L.U32 R4, R2.reuse, 0x2, RZ               &req={2}           ?trans1
+/*01c0*/ IMAD.HI R5, R2, 0x4, RZ                                          ?WAIT5_END_GROUP
+/*01d0*/ IADD.64 R4, R4, UR8                                              ?WAIT7_END_GROUP
+/*01e0*/ LDG.E R4, desc[UR6][R4.64]                    &wr=0x2            ?trans2
+/*01f0*/ IMAD.SHL.U32 R6, R4.reuse, 0x4, RZ            &req={2}           ?trans2
+/*0200*/ IMAD.HI R7, R4, 0x4, RZ                                          ?WAIT5_END_GROUP
+/*0210*/ IADD.64 R6, R6, UR8                                              ?WAIT7_END_GROUP
+/*0220*/ LDG.E R6, desc[UR6][R6.64]                    &wr=0x2            ?trans1
+/*0230*/ UIADD3 UR4, UPT, UPT, UR4, -0x4, URZ                             ?trans1
+/*0240*/ SHF.L.U32 R8, R6.reuse, 0x2, RZ               &req={2}           ?trans1
+/*0250*/ IMAD.HI R9, R6, 0x4, RZ                                          ?WAIT5_END_GROUP
+/*0260*/ IADD.64 R8, R8, UR8                                              ?WAIT7_END_GROUP
+/*0270*/ LDG.E R9, desc[UR6][R8.64]                    &rd=0x3 &wr=0x5    ?trans1
+/*0280*/ UISETP.GT.AND UP1, UPT, UR4, 0x3, UPT                            ?WAIT9_END_GROUP
+/*0290*/ BRA.U UP1, 0x170                              &req={3}           ?trans5
+/*02a0*/ UISETP.GT.AND UP1, UPT, UR4, 0x1, UPT                            ?WAIT9_END_GROUP
+/*02b0*/ BRA.U !UP1, 0x370                                                ?trans5
+/*02c0*/ LDCU.64 UR8, c[0x0][0x380]                    &wr=0x2            ?trans1
+/*02d0*/ IMAD.HI R3, R9, 0x4, RZ                       &req={5,1}         ?WAIT4_END_GROUP
+/*02e0*/ IMAD.SHL.U32 R2, R9, 0x4, RZ                                     ?WAIT5_END_GROUP
+/*02f0*/ IADD.64 R4, R2, UR8                           &req={2}           ?WAIT7_END_GROUP
+/*0300*/ LDG.E R4, desc[UR6][R4.64]                    &wr=0x2            ?trans2
+/*0310*/ SHF.L.U32 R2, R4.reuse, 0x2, RZ               &req={2}           ?trans1
+/*0320*/ IMAD.HI R3, R4, 0x4, RZ                                          ?WAIT5_END_GROUP
+/*0330*/ IADD.64 R2, R2, UR8                                              ?WAIT6_END_GROUP
+/*0340*/ LDG.E R9, desc[UR6][R2.64]                    &rd=0x2 &wr=0x5    ?trans1
+/*0350*/ UIADD3 UR4, UPT, UPT, UR4, -0x2, URZ                             ?trans1
+/*0360*/ UPLOP3.LUT UP0, UPT, UPT, UPT, UPT, 0x40, 0x4                    ?WAIT11_END_GROUP
+/*0370*/ UISETP.NE.U32.OR UP0, UPT, UR4, URZ, UP0                         ?WAIT9_END_GROUP
+/*0380*/ BRA.U !UP0, 0x400                                                ?trans5
+/*0390*/ IMAD.HI R3, R9, 0x4, RZ                       &req={5,2,1}       ?WAIT4_END_GROUP
+/*03a0*/ IMAD.SHL.U32 R2, R9, 0x4, RZ                                     ?WAIT5_END_GROUP
+/*03b0*/ IADD.64 R2, R2, UR10                                             ?WAIT6_END_GROUP
+/*03c0*/ LDG.E R9, desc[UR6][R2.64]                    &rd=0x3 &wr=0x5    ?trans1
+/*03d0*/ UIADD3 UR4, UPT, UPT, UR4, -0x1, URZ                             ?WAIT4_END_GROUP
+/*03e0*/ UISETP.NE.U32.AND UP0, UPT, UR4, URZ, UPT                        ?WAIT9_END_GROUP
+/*03f0*/ BRA.U UP0, 0x390                              &req={3}           ?trans5
+/*0400*/ S2R R0, SR_TID.X                              &wr=0x3            ?trans2
+/*0410*/ LOP3.LUT P0, RZ, R0, 0x1f, RZ, 0xc0, !PT      &req={3}           ?WAIT13_END_GROUP
+/*0420*/ @P0 EXIT                                                             ?trans5
+/*0430*/ LDC.64 R2, c[0x0][0x388]                      &req={2,1} &wr=0x1 ?trans2
+/*0440*/ STG.E desc[UR6][R2.64], R9                    &req={5,1}         ?trans1
+/*0450*/ EXIT                                                             ?trans5
+/*0460*/ BRA 0x460
+/*0470*/ NOP
+/*0480*/ NOP
+/*0490*/ NOP
+/*04a0*/ NOP
+/*04b0*/ NOP
+/*04c0*/ NOP
+/*04d0*/ NOP
+/*04e0*/ NOP
+/*04f0*/ NOP

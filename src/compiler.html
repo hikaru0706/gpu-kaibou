@@ -1,0 +1,163 @@
+<!--title: コンパイラの中：TTIR から SASS まで、sm_80・89・90・120 を比べる-->
+<!--desc: Triton の行列積が、TTIR → TTGIR → LLVM IR → PTX → SASS と下りていく各段を、Triton 3.6 の実際の出力で読む。レイアウト（#blocked・#mma・#shared・#dot_op）、バンク衝突を避ける XOR の並べかえ、パイプラインのパス、Ampere・Ada・Hopper・家庭用 Blackwell で出てくる命令の違い（mma.sync と wgmma、共有メモリの枚数）、自分で各段を見る方法。-->
+<div class="hero">
+  <p class="eyebrow">コンパイラ ・ matmul_kernel ・ Triton 3.6.0</p>
+  <h1>コンパイラの中</h1>
+  <p class="lead">Triton のカーネルは、5 回の変換を経て GPU の機械語になります。各段で「何が決まるか」を知ると、出てきた命令を読んで「なぜこうなったか」を説明できるようになります。このページでは、行列積のカーネルを各段で切って読みます。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#flow">5 つの段</a></li>
+  <li><a href="#ttir">TTIR：形だけの配列</a></li>
+  <li><a href="#ttgir">TTGIR：誰がどの要素を持つか</a></li>
+  <li><a href="#swizzle">共有メモリの並べかえ</a></li>
+  <li><a href="#llir">LLVM IR と PTX</a></li>
+  <li><a href="#gens">世代で命令はどう変わるか</a></li>
+  <li><a href="#howto">自分で各段を見る</a></li>
+</ol></nav>
+
+<article>
+<section id="flow">
+  <h2><span class="no">01</span>5 つの段</h2>
+  <figure class="fig">
+  <svg viewBox="0 0 720 200" role="img" aria-label="Python → TTIR → TTGIR → LLVM IR → PTX → SASS の流れと、各段で決まること">
+    <g font-size="12" text-anchor="middle">
+      <rect x="6" y="30" width="100" height="50" fill="#fff" stroke="#1d2125"/><text x="56" y="52">Python</text><text x="56" y="69" font-size="10.5" fill="#5f6368">@triton.jit</text>
+      <rect x="126" y="30" width="100" height="50" fill="#fff" stroke="#1d2125"/><text x="176" y="52">TTIR</text><text x="176" y="69" font-size="10.5" fill="#5f6368">220 行</text>
+      <rect x="246" y="30" width="100" height="50" fill="rgba(154,74,28,.10)" stroke="#9a4a1c"/><text x="296" y="52">TTGIR</text><text x="296" y="69" font-size="10.5" fill="#5f6368">289 行</text>
+      <rect x="366" y="30" width="100" height="50" fill="#fff" stroke="#1d2125"/><text x="416" y="52">LLVM IR</text><text x="416" y="69" font-size="10.5" fill="#5f6368">1,159 行</text>
+      <rect x="486" y="30" width="100" height="50" fill="#fff" stroke="#1d2125"/><text x="536" y="52">PTX</text><text x="536" y="69" font-size="10.5" fill="#5f6368">1,095 行</text>
+      <rect x="606" y="30" width="108" height="50" fill="rgba(61,74,153,.10)" stroke="#3d4a99"/><text x="660" y="52">SASS（cubin）</text><text x="660" y="69" font-size="10.5" fill="#5f6368">736 命令</text>
+    </g>
+    <g stroke="#1d2125"><line x1="106" y1="55" x2="126" y2="55"/><line x1="226" y1="55" x2="246" y2="55"/><line x1="346" y1="55" x2="366" y2="55"/><line x1="466" y1="55" x2="486" y2="55"/><line x1="586" y1="55" x2="606" y2="55"/></g>
+    <g font-size="11" fill="#1d2125">
+      <text x="126" y="104">配列の計算だけ</text><text x="126" y="120">GPU は知らない</text>
+      <text x="246" y="104">スレッドへの</text><text x="246" y="120">割り当て、</text><text x="246" y="136">共有メモリ、段</text>
+      <text x="366" y="104">1 スレッドの</text><text x="366" y="120">プログラム</text>
+      <text x="486" y="104">仮想の命令</text><text x="486" y="120">レジスタは無限</text>
+      <text x="606" y="104">ptxas が</text><text x="606" y="120">レジスタ割り当て</text><text x="606" y="136">並べ、待ちの印</text>
+    </g>
+    <text x="6" y="172" font-size="11" fill="#5f6368">行数は、このノートの行列積（128×128×64、warp 8、段数 3、sm_120）をコンパイルしたもの。</text>
+    <text x="6" y="190" font-size="11" fill="#5f6368">TTIR〜PTX は Triton、PTX → SASS は ptxas（Triton に同梱）。</text>
+  </svg>
+  </figure>
+</section>
+
+<section id="ttir">
+  <h2><span class="no">02</span>TTIR：形だけの配列</h2>
+  <p>最初の段は、Python をほぼそのまま写した中間表現です。配列の形（128×64 の bf16 など）はありますが、それをどのスレッドが持つかはまだ決まっていません。</p>
+  <div class="codehead"><span>matmul.ttir（ループの中、抜粋）</span><span>Triton 3.6</span></div>
+  <pre class="code">%acc_32:3 = scf.for %k = %c0_i32 to %1 step %c1_i32 iter_args(...) {
+  %a_40 = tt.load %a_ptrs_33, %a_39, %cst_0 : tensor&lt;128x64x!tt.ptr&lt;bf16&gt;&gt;
+  %b_43 = tt.load %b_ptrs_34, %b_42, %cst : tensor&lt;64x128x!tt.ptr&lt;bf16&gt;&gt;
+  %acc_44 = <mark>tt.dot</mark> %a_40, %b_43, %acc_35, inputPrecision = tf32 : tensor&lt;128x64xbf16&gt; * tensor&lt;64x128xbf16&gt; -&gt; tensor&lt;128x128xf32&gt;
+  ...</pre>
+</section>
+
+<section id="ttgir">
+  <h2><span class="no">03</span>TTGIR：誰がどの要素を持つか</h2>
+  <p>2 段目で、Triton の一番大事な仕事が起きます。配列のどの要素を、どの warp のどのスレッドが持つかを、「レイアウト」として型に書き込むことです。行列積のカーネルでは、4 種類のレイアウトが出てきました。</p>
+  <div class="codehead"><span>matmul.ttgir（先頭）</span><span>ttg.target = "cuda:120"</span></div>
+  <pre class="code"><mark>#blocked</mark>  = #ttg.blocked&lt;{sizePerThread = [1, 8], threadsPerWarp = [4, 8], warpsPerCTA = [8, 1], order = [1, 0]}&gt; <b class="n">1</b>
+#blocked1 = #ttg.blocked&lt;{sizePerThread = [1, 8], threadsPerWarp = [2, 16], warpsPerCTA = [8, 1], order = [1, 0]}&gt;
+<mark class="t">#mma</mark>      = #ttg.nvidia_mma&lt;{versionMajor = 2, versionMinor = 0, warpsPerCTA = [2, 4], instrShape = [16, 8]}&gt; <b class="n">2</b>
+<mark class="s">#shared</mark>   = #ttg.swizzled_shared&lt;{vec = 8, perPhase = 1, maxPhase = 8, order = [1, 0]}&gt; <b class="n">3</b>
+...
+tensor&lt;128x64xbf16, <mark class="l">#ttg.dot_op&lt;{opIdx = 0, parent = #mma, kWidth = 2}&gt;</mark>&gt; <b class="n">4</b></pre>
+  <ol class="notes">
+    <li><b>#blocked</b>（A の 128×64 を読むとき）：1 スレッドが横に 8 個（bf16 で 16 バイト）、warp は 4 行 × 8 スレッド、8 warp は縦に並びます。warp 1 つで 4 行 × 64 列、つまり 128 バイトの行を 4 本です。この並びが、16 バイトの <code>cp.async</code> と、まとめ読みの形を決めます。<code>coalesce</code> というパスが、番地の連続性からこれを選びます。B（64×128）は 1 行が 256 バイトなので、2 行 × 16 スレッドの <code>#blocked1</code> になっています。</li>
+    <li><b>#mma</b>：Tensor Core の出力の持ち方です。<code>versionMajor = 2</code> は Ampere 型の <code>mma.sync</code>、<code>instrShape = [16, 8]</code> は 1 命令が 16×8 を出すこと、<code>warpsPerCTA = [2, 4]</code> は 8 warp を 2×4 に並べることです。<code>accelerate_matmul</code> のパスが <code>tt.dot</code> を見て選びます。</li>
+    <li><b>#shared</b>：共有メモリの中の並べ方です。下の節で読みます。</li>
+    <li><b>#dot_op</b>：<code>mma</code> の入力の断片の持ち方です。<code>local_load</code>（= <code>ldmatrix</code>）で、共有メモリからこの形でレジスタに入れます。</li>
+  </ol>
+  <p>先読みの段（パイプライン）も、この段で作られます。Triton 3.6 の NVIDIA 向けの手順（<code>make_ttgir</code>）を読むと、<code>assign_latencies</code> → <code>schedule_loops</code> → <code>pipeline</code> の 3 つのパスが、ループを「2 周先を読む」形に書きかえていました。<a href="/gyouretsu#stages">行列積のページ</a>で見た共有メモリ 2 枚の形です。ちなみに sm_120 は、この手順の中では B200（sm_100）と同じ「10 以上」の枝を通ります。Tensor Memory や warp の専門化のパスも並んでいますが、sm_120 では使える命令がないので何もしません。</p>
+</section>
+
+<section id="swizzle">
+  <h2><span class="no">04</span>共有メモリの並べかえ</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版 6.4 節「Shared memory bank conflicts」、15.6 節「Eliminating bank conflicts」。</aside>
+  <p>共有メモリは 32 個のバンク（各 4 バイト）に分かれています。1 回のアクセスで同じバンクの別の番地に 2 人以上が来ると、順番待ちになります（バンク衝突）。A のタイルの 1 行は 64 個の bf16 で、ちょうど 128 バイト＝バンク 32 個ぶんです。そのまま置くと、どの行も同じ列は同じバンクに入ります。</p>
+  <p><code>ldmatrix</code> は、8 つの行の同じ列（16 バイトずつ）を一度に読みます。並べかえないと、8 人が同じ 4 つのバンクに集まり、8 倍の時間がかかります。そこで <code>#shared</code> の <code>vec = 8, perPhase = 1, maxPhase = 8</code> は、「16 バイト（bf16 8 個）を 1 つの塊とし、行 \(r\) では塊の番号 \(c\) を \(c \oplus (r \bmod 8)\) の場所に置く」という意味になります。8 行の同じ \(c\) が、8 つの別々の場所に散らばります。</p>
+  <figure class="fig">
+  <svg viewBox="0 0 720 230" role="img" aria-label="XOR の並べかえ：8 行の同じ列の塊が、8 つの別々のバンクの組に散らばる">
+    <text x="10" y="18" font-size="12" font-weight="700">そのまま（列 0 の塊は 8 行とも同じバンク 0〜3）</text>
+    <g id="sw1"></g>
+    <text x="370" y="18" font-size="12" font-weight="700">XOR で並べかえ（c ⊕ r）</text>
+    <g id="sw2"></g>
+    <text x="10" y="222" font-size="11" fill="#5f6368">横 1 列 = 128 バイト = バンク 32 個。1 マス = 16 バイトの塊（バンク 4 個）。色の付いたマスが、ldmatrix が一度に読む「列 0」の 8 個。</text>
+  </svg>
+  </figure>
+  <script>
+  (function(){function grid(id,ox,sw){var s='';for(var r=0;r<8;r++)for(var c=0;c<8;c++){var pos=sw?(c^r):c;var x=ox+pos*40,y=28+r*22;var hit=(c===0);
+  s+='<rect x="'+x+'" y="'+y+'" width="38" height="20" fill="'+(hit?'rgba(15,107,102,.45)':'#fff')+'" stroke="#b9b5a8"/><text x="'+(x+19)+'" y="'+(y+14)+'" font-size="10" text-anchor="middle" font-family="JetBrains Mono,monospace">'+r+','+c+'</text>';}
+  document.getElementById(id).innerHTML=s;}grid('sw1',10,false);grid('sw2',370,true);})();
+  </script>
+  <p>この並べかえは、共有メモリへ書く <code>cp.async</code> の番地にも、読む <code>ldmatrix</code> の番地にも入っています。PTX を読むと、k の方向に 16 要素（32 バイト）ずつ進むとき、番地に 32・64・96 を足すのではなく、XOR しています。</p>
+  <pre class="code">xor.b32  %r19, %r18, 32;      <span class="c">// k の 2 つ目の 16 要素</span>
+xor.b32  %r20, %r18, 64;      <span class="c">// 3 つ目</span>
+xor.b32  %r21, %r18, 96;      <span class="c">// 4 つ目</span>
+add.s32  %r240, %r238, %r19;
+ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%r151, %r152, %r153, %r154}, [%r240];</pre>
+</section>
+
+<section id="llir">
+  <h2><span class="no">05</span>LLVM IR と PTX</h2>
+  <p>3 段目からは、配列ではなく「1 スレッドのプログラム」です。Triton は、Tensor Core の命令や非同期の写しを、PTX の文字列のまま LLVM IR に埋め込みます（インラインアセンブリ）。LLVM が持っている命令は、組み込み関数で呼びます。</p>
+  <div class="codehead"><span>matmul.llir（抜粋）</span><span>1 スレッドぶん</span></div>
+  <pre class="code">tail call void asm sideeffect "<mark>cp.async.cg.shared.global</mark> [ $0 + 0 ], [ $1 + 0 ], 0x10, $2;", "r,l,r"(...)
+tail call void @llvm.nvvm.cp.async.commit.group()
+%251 = tail call { i32, i32, i32, i32 } @<mark class="s">llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16</mark>.p3(ptr addrspace(3) %250)
+%395 = tail call { float, float, float, float } asm sideeffect "<mark class="t">mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32</mark> { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", ...</pre>
+  <p><code>mma</code> の引数を見ると、1 スレッドが持つ断片の大きさが分かります。A は 32 ビットのレジスタ 4 個（bf16 が 8 個）、B は 2 個（4 個）、C は float が 4 個です。warp の 32 スレッドで合わせると、A は 16×16、B は 16×8、C は 16×8 になります。</p>
+  <p>PTX は NVIDIA の仮想の命令セットで、レジスタはいくらでも使えます（<code>%r322</code> など）。本物のレジスタへの割り当て、命令の並べかえ、<a href="/jikkou#hide">待ちの印</a>は、その次の ptxas が行います。行列積の PTX には 32 ビットの仮想レジスタだけで 421 個ありますが、ptxas は 164 個に収めました。</p>
+  <div class="codehead"><span>matmul.ptx（ループの頭）</span><span>.version 8.8 / .target sm_120a</span></div>
+  <pre class="code">cp.async.wait_group  2;          <span class="c">// TTGIR の async_wait {num = 2}</span>
+bar.sync  0;
+ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%r127, %r128, %r129, %r130}, [%r239];
+ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%r139, %r140, %r141, %r142}, [%r239+4096];
+...
+mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { %r322, %r323, %r324, %r325 }, { %r127, %r128, %r129, %r130 }, { %r131, %r132 }, { %r322, %r323, %r324, %r325 };</pre>
+  <p>Triton は PTX の対象を <code>sm_120a</code>（a は「その世代だけの機能も使う」という印）にしています。sm_120a の命令は、ほかの世代では動きません。そのかわり、5070 にしかない命令（fp4・fp6 の <code>mma</code> など）が使えます。</p>
+</section>
+
+<section id="gens">
+  <h2><span class="no">06</span>世代で命令はどう変わるか</h2>
+  <p>同じカーネル・同じ設定（128×128×64、warp 8、段数 3、bf16）を、GPU を使わずに 4 つの世代向けにコンパイルしました。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>sm_80（A100 など）</th><th>sm_89（RTX 40）</th><th>sm_90（H100）</th><th>sm_120（RTX 50）</th></tr></thead>
+    <tr><td>Tensor Core の PTX</td><td class="mono">mma.sync m16n8k16</td><td class="mono">mma.sync m16n8k16</td><td class="mono">wgmma.mma_async m64n128k16</td><td class="mono">mma.sync m16n8k16</td></tr>
+    <tr><td>SASS（1 周の数）</td><td class="mono">HMMA.16816 ×64</td><td class="mono">HMMA.16816 ×64</td><td class="mono">HGMMA.64x128x16 ×4</td><td class="mono">HMMA.16816 ×64</td></tr>
+    <tr><td>1 命令の計算</td><td class="num">4,096</td><td class="num">4,096</td><td class="num">262,144（warp 4 つで）</td><td class="num">4,096</td></tr>
+    <tr><td>TTGIR の #mma</td><td class="mono">version 2</td><td class="mono">version 2</td><td class="mono">version 3</td><td class="mono">version 2</td></tr>
+    <tr><td>共有メモリの箱</td><td class="num">2 枚</td><td class="num">2 枚</td><td class="num">3 枚</td><td class="num">2 枚</td></tr>
+    <tr><td>共有メモリ（B）</td><td class="num">65,536</td><td class="num">65,536</td><td class="num">98,304</td><td class="num">65,536</td></tr>
+    <tr><td>レジスタ / スレッド</td><td class="num">168</td><td class="num">168</td><td class="num">122</td><td class="num">164</td></tr>
+    <tr><td>写しの命令</td><td class="mono">cp.async</td><td class="mono">cp.async</td><td class="mono">cp.async</td><td class="mono">cp.async</td></tr>
+  </table></div>
+  <p>5070 の行列積は、命令の上では A100 や RTX 40 と同じ形でした。Hopper の <code>wgmma</code> は、4 つの warp（warp グループ）がまとめて 64×128×16 を非同期に計算します。A は共有メモリかレジスタ、B は共有メモリから直接読みます。そのため 1 命令が大きく、レジスタも少なくて済みますが、計算中は共有メモリの箱を空けられません。</p>
+  <p>PTX ISA 8.7 によると、<code>wgmma</code> は sm_90a だけ、<code>tcgen05.mma</code>（B200 の第 5 世代 Tensor Core と専用の Tensor Memory）は sm_100a・sm_101a だけです。5070 の「第 5 世代 Tensor Core」は、命令の面では <code>mma.sync</code> を使い、型に fp4・fp6・ブロックごとの倍率（<code>.kind</code>、<code>.block_scale</code>）が加わったものです。同じ「Blackwell」でも、データセンター向けと家庭向けでは、行列積の書き方が違います。</p>
+  <div class="note"><b>このカーネルでは TMA を使っていない</b>上の表で sm_90 も <code>cp.async</code> なのは、カーネルがポインタで読んでいるからです。テンソル記述子（<code>tl.make_tensor_descriptor</code>）で書くと、Hopper 以降では TMA（<code>cp.async.bulk.tensor</code>）を使います。PTX ISA 8.7 には sm_120a での TMA の制限が載っていて、5070 にも TMA はあります。</div>
+</section>
+
+<section id="howto">
+  <h2><span class="no">07</span>自分で各段を見る</h2>
+  <aside class="side"><b>本では</b>Tillet・Kung・Cox「Triton: An Intermediate Language and Compiler for Tiled Neural Network Computations」（MAPL 2019）。今の Triton の実装（MLIR）とは違いますが、「タイルで書いて、タイルの中の分け方はコンパイラが決める」という考えは同じです。PTX の命令の正確な意味は PTX ISA、SASS の命令の一覧は CUDA Binary Utilities の文書にあります。</aside>
+  <p>起動したカーネルは、コンパイル結果を返します。各段はその <code>asm</code> に入っています。</p>
+  <div class="codehead"><span>Python</span><span>Triton 3.6</span></div>
+  <pre class="code">k = matmul_kernel[grid](a, b, c, ..., BM=128, BN=128, BK=64, num_warps=8, num_stages=3)
+print(k.asm.keys())                    <span class="c"># ttir, ttgir, llir, ptx, cubin など</span>
+print(k.n_regs, k.n_spills, k.metadata.shared)
+open('m.ptx', 'w').write(k.asm['ptx'])
+open('m.cubin', 'wb').write(k.asm['cubin'])</pre>
+  <pre class="code"><span class="c"># SASS は cubin から。cuobjdump は Triton にも同梱（triton/backends/nvidia/bin/）</span>
+cuobjdump -sass m.cubin          <span class="c"># 命令と待ちの印</span>
+cuobjdump -res-usage m.cubin     <span class="c"># レジスタと共有メモリ</span>
+
+<span class="c"># GPU がなくても、対象の世代を指定してコンパイルできる</span>
+triton.compile(ASTSource(fn, signature, constexprs, attrs), target=GPUTarget("cuda", 90, 32), options={...})
+
+<span class="c"># パスごとの IR を全部出す</span>
+MLIR_ENABLE_DUMP=1 python my_kernel.py</pre>
+  <p>このノートの表は、どれもこの方法で作りました。手順を書いたスクリプト（カーネル・コンパイル・計測）は、ページの数字と一緒に作り直せるようにしてあります。</p>
+</section>
+</article>

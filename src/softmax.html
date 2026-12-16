@@ -1,0 +1,92 @@
+<!--title: 集める計算：softmax の最大と合計は、warp の中でどう集まるか-->
+<!--desc: 行ごとの softmax を Triton で書き、sm_120 の SASS で「最大」と「合計」がどう集まるかを読む。スレッドの中の 7 回、warp の中の shuffle 5 回（SHFL.BFLY）、warp の間の共有メモリ 16 バイトと BAR.SYNC。exp は MUFU.EX2 に。融合でメモリの往復が 8 回から 2 回になり、どれだけ速くなるかを RTX 5070 で測る。-->
+<div class="hero">
+  <p class="eyebrow">集める計算 ・ softmax_kernel</p>
+  <h1>集める計算</h1>
+  <p class="lead">足し算は要素ごとに独立でした。softmax は、行の全要素の最大と合計が要るので、スレッドどうしで値を集める必要があります。GPU には、そのための道具が 2 段あります。warp の中なら shuffle、warp の間なら共有メモリです。Triton の <code>tl.max</code> 1 行が、そのどちらを使う命令になるかを読みます。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#kernel">カーネル</a></li>
+  <li><a href="#tree">最大値はどう集まるか</a></li>
+  <li><a href="#exp">exp は特殊関数ユニットで</a></li>
+  <li><a href="#fuse">融合：メモリの往復を数える</a></li>
+</ol></nav>
+
+<article>
+<section id="kernel">
+  <h2><span class="no">01</span>カーネル</h2>
+  <p>1 つの program が 1 行を受け持ちます。行の長さ N を 2 の累乗の BLOCK に切り上げ、はみ出たところは \(-\infty\) で埋めます。</p>
+  <div class="codehead"><span>tools/kernels.py</span><span>Triton のチュートリアル 02 と同じ形</span></div>
+  <pre class="code">@triton.jit
+def softmax_kernel(out_ptr, in_ptr, in_stride, out_stride, n_cols, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    cols = tl.arange(0, BLOCK)
+    mask = cols &lt; n_cols
+    x = tl.load(in_ptr + row * in_stride + cols, mask=mask, other=-float('inf'))
+    z = x - <mark>tl.max(x, axis=0)</mark>          <span class="c"># 行の最大（あふれ防止）</span>
+    num = <mark class="t">tl.exp(z)</mark>
+    out = num / <mark>tl.sum(num, axis=0)</mark>
+    tl.store(out_ptr + row * out_stride + cols, out, mask=mask)</pre>
+  <p>BLOCK = 1,024、<code>num_warps=4</code> でコンパイルすると、レイアウトは足し算と同じです。1 スレッドが 4 個ずつを 2 か所、合わせて 8 個を持ちます。共有メモリは 16 バイトだけ、レジスタは 1 スレッド 26 個でした。</p>
+  <div class="note"><b>16 の倍数かどうかで命令が変わる</b>行の長さ <code>n_cols</code> が 16 の倍数だとコンパイラが知っていると、読み書きは 16 バイトずつの <code>LDG.E.128</code>・<code>STG.E.128</code> になります（1 スレッド 2 回ずつ）。知らないと、4 個のうち途中で <code>mask</code> が切れるかもしれないので、4 バイトずつの <code>LDG.E</code>・<code>STG.E</code> が 8 回ずつになり、レジスタも 29 個に増えました。Triton は起動のときに整数の引数が 16 で割り切れるかを調べ、割り切れればこの印を付けてコンパイルし直します。行の長さを 16 の倍数にそろえるだけで、命令の数が変わります。</div>
+</section>
+
+<section id="tree">
+  <h2><span class="no">02</span>最大値はどう集まるか</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版 10 章「Reduction」。10.7 節「warp-level primitives」と 10.8 節「two-stage warp-wide reduction」が、まさにこの 2 段です。</aside>
+  <p>1,024 個の最大を 128 スレッドで求めます。SASS を読むと、3 段に分かれていました。</p>
+  <div class="codehead"><span>softmax.sass（tl.max の部分、抜粋。右の印は省略）</span><span>sm_120</span></div>
+  <pre class="code">/*0210*/ FMNMX R15, R5, R4, !PT              <span class="c">// ① 自分の 8 個の最大（FMNMX を 7 回）</span>
+...
+/*0270*/ FMNMX R15, R14, R11, !PT
+/*0280*/ <mark>SHFL.BFLY</mark> PT, R14, R15, <mark>0x10</mark>, 0x1f    <span class="c">// ② 16 離れたスレッドと交換</span> <b class="n">1</b>
+/*0290*/ FMNMX R16, R15, R14, !PT
+/*02c0*/ <mark>SHFL.BFLY</mark> PT, R17, R16, <mark>0x8</mark>, 0x1f
+/*0300*/ <mark>SHFL.BFLY</mark> PT, R12, R17, <mark>0x4</mark>, 0x1f
+/*0320*/ <mark>SHFL.BFLY</mark> PT, R13, R12, <mark>0x2</mark>, 0x1f
+/*0350*/ <mark>SHFL.BFLY</mark> PT, R13, R18, <mark>0x1</mark>, 0x1f     <span class="c">//    5 回で warp の 32 人が同じ答えに</span>
+/*0360*/ FMNMX R17, R18, R13, !PT
+/*0380*/ @!P4 <mark class="s">STS</mark> [R12+UR4], R17             <span class="c">// ③ 各 warp の代表が共有メモリへ</span> <b class="n">2</b>
+/*0390*/ <mark class="s">BAR.SYNC</mark>.DEFER_BLOCKING 0x0          <span class="c">//    4 warp がそろうまで待つ</span>
+/*03a0*/ @!P3 <mark class="s">LDS</mark> R3, [R13]                   <span class="c">//    4 個を読み戻して</span>
+/*03b0*/ SHFL.BFLY PT, R16, R3, 0x2, 0x1f       <span class="c">//    2 回の shuffle で 4 個の最大</span>
+/*03d0*/ SHFL.BFLY PT, R15, R16, 0x1, 0x1f
+/*03f0*/ @P0 STS [R13], R14
+/*0400*/ BAR.SYNC.DEFER_BLOCKING 0x0
+/*0410*/ LDS R15, [UR4]                         <span class="c">//    全員が答えを読む</span> <b class="n">3</b></pre>
+  <ol class="notes">
+    <li><code>SHFL.BFLY</code>（蝶の形の shuffle）は、レジスタの値を warp の中の別のスレッドと直接交換する命令です。相手は「自分の番号 XOR 16」です。16・8・4・2・1 と半分ずつ縮めると、\(\log_2 32 = 5\) 回で全員が warp の最大を持ちます。共有メモリを通らないので速く、待ち合わせも要りません。</li>
+    <li>warp をまたぐには共有メモリしかありません。4 つの warp の代表が 1 個ずつ書くので、共有メモリは 4 × 4 バイト ＝ 16 バイトです。コンパイル結果の <code>shared = 16</code> は、この 4 つの箱でした。<code>BAR.SYNC</code> は、ブロックの全 warp がここに来るまで待つ命令です（PTX では <code>bar.sync 0</code>）。</li>
+    <li>4 個の最大をもう一度 shuffle で求め、共有メモリに置いて、全員がそれを読みます。<code>tl.sum</code> も同じ形で、<code>FMNMX</code> が <code>FADD</code> に変わるだけです。</li>
+  </ol>
+  <div class="eq">$$\text{段の数} = \underbrace{7}_{\text{スレッド内}} + \underbrace{\log_2 32}_{\text{warp 内}} + \underbrace{\log_2 4}_{\text{warp 間}} = 7 + 5 + 2$$</div>
+</section>
+
+<section id="exp">
+  <h2><span class="no">03</span>exp は特殊関数ユニットで</h2>
+  <p><code>tl.exp(z)</code> は、PTX では \(e^z = 2^{z \log_2 e}\) に書きかえられ、<code>ex2.approx.f32</code> になります。SASS では <code>MUFU.EX2</code> です。MUFU は特殊関数ユニット（SFU）の命令で、SM に 16 個しかありません（FP32 の演算器は 128 個）。つまり、exp は普通の掛け算の 1/8 の速さでしか出せません。</p>
+  <p>それでも softmax が遅くならないのは、メモリで頭打ちだからです。1 要素あたり 8 バイト（読み 4・書き 4）を運ぶあいだに、計算は 5 回ほど、exp は 1 回です。672 GB/s なら 1 秒に 840 億要素なので、exp も 1 秒に 840 億回で済みます。SFU の上限（16 × 48 SM × 2.5 GHz ≈ 1.9 兆回）のずっと下です。割り算 <code>num / sum</code> も、<code>MUFU.RCP</code>（逆数）を 1 回求めて掛け算する形になっていました。</p>
+</section>
+
+<section id="fuse">
+  <h2><span class="no">04</span>融合：メモリの往復を数える</h2>
+  <p>PyTorch で 1 行ずつ素直に書くと、softmax は 5 つのカーネルになります。それぞれが行列全体を読み書きします。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>素直な書き方</th><th class="num">読む</th><th class="num">書く</th></tr></thead>
+    <tr><td class="mono">m = x.max(1)</td><td class="num">N</td><td class="num">—</td></tr>
+    <tr><td class="mono">z = x - m</td><td class="num">N</td><td class="num">N</td></tr>
+    <tr><td class="mono">num = exp(z)</td><td class="num">N</td><td class="num">N</td></tr>
+    <tr><td class="mono">den = num.sum(1)</td><td class="num">N</td><td class="num">—</td></tr>
+    <tr><td class="mono">out = num / den</td><td class="num">N</td><td class="num">N</td></tr>
+    <tr class="me"><td>合計（素直）</td><td class="num">5N</td><td class="num">3N</td></tr>
+    <tr class="me"><td>融合した Triton のカーネル</td><td class="num">N</td><td class="num">N</td></tr>
+  </table></div>
+  <div class="predict"><b>予想</b>
+    <p>どれもメモリで頭打ちなら、時間は運ぶ量に比例します。素直な書き方は 8N、融合は 2N なので、融合は 4 倍速いはずです。torch.softmax は 1 つのカーネルなので、Triton とほぼ同じになるはずです。</p>
+    <p class="got"><b>測ると</b>{{v:softmax_summary}}</p>
+  </div>
+  {{chart:softmax}}
+  <p>グラフの縦軸は「役に立つ帯域」です。どの書き方でも 2 × 4,096 × N × 4 バイト（読み 1 回、書き 1 回）を時間で割りました。素直な書き方は実際には 4 倍運んでいるので、低く出ます。</p>
+</section>
+</article>

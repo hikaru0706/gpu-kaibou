@@ -1,0 +1,108 @@
+<!--title: メモリ：まとめ読み・待ち時間・L2 の崖・リトルの法則-->
+<!--desc: ベクトルの足し算とポインタ追いのカーネルで、RTX 5070 のメモリを測る。16 バイトずつの読み出し（LDG.E.128）と warp のまとめ読み、番地を離したときの帯域、L1・L2・DRAM の待ち時間、L2 の 48 MiB を超えたときの崖、同時に読みに行く量と帯域の関係（リトルの法則）を、先に予想してから測る。-->
+<div class="hero">
+  <p class="eyebrow">メモリ ・ add_kernel ・ read_stride ・ read_persist ・ chase_kernel</p>
+  <h1>メモリ</h1>
+  <p class="lead">GPU のカーネルの多くは、計算ではなくメモリで遅くなります。このページでは 4 本の小さなカーネルで、5070 のメモリの性質を 1 つずつ測ります。どの実験も、先に数字を予想してから測りました。</p>
+</div>
+
+<nav class="toc"><strong>CONTENTS</strong><ol>
+  <li><a href="#coalesce">warp のまとめ読み</a></li>
+  <li><a href="#stride">番地を離すと</a></li>
+  <li><a href="#latency">待ち時間の階段</a></li>
+  <li><a href="#l2">L2 の崖</a></li>
+  <li><a href="#little">リトルの法則</a></li>
+  <li><a href="#add">足し算はどこまで速いか</a></li>
+</ol></nav>
+
+<article>
+<section id="coalesce">
+  <h2><span class="no">01</span>warp のまとめ読み</h2>
+  <p><a href="/jikkou#layout">実行のページ</a>で見たとおり、足し算のカーネルでは 1 スレッドが 16 バイトを 1 命令で読みます。PTX（NVIDIA の仮想の命令セット）では、次の 1 行です。</p>
+  <div class="codehead"><span>add.ptx（抜粋）</span><span>.target sm_120a</span></div>
+  <pre class="code">@%p1 <mark>ld.global.v4.b32</mark> { %r1, %r2, %r3, %r4 }, [ %rd1 + 0 ];   <span class="c">// 4 バイト × 4 個をまとめて</span>
+...
+add.f32  %r17, %r1, %r9;
+@%p1 <mark>st.global.v4.b32</mark> [ %rd5 + 0 ], { %r17, %r18, %r19, %r20 };</pre>
+  <p>warp の 32 スレッドは、隣り合う 16 バイトずつを読みます。合わせると、512 バイトの切れ目のない範囲です。メモリは 32 バイトの「セクタ」単位で運ばれ、L1・L2 のキャッシュの 1 行は 128 バイトです。だから、この 1 命令は 128 バイトの行 4 本、セクタ 16 個をぴったり使います。無駄はありません。これが、まとめ読み（coalescing）がうまくいった形です。</p>
+  <figure class="fig">
+  <svg viewBox="0 0 720 150" role="img" aria-label="warp の 32 スレッドが 16 バイトずつ、連続した 512 バイトを読む図">
+    <text x="10" y="18" font-size="12" font-weight="700">まとめ読み（STRIDE = 1）</text>
+    <g id="co1"></g>
+    <text x="10" y="92" font-size="12" font-weight="700">番地が離れている（STRIDE = 8、4 バイトずつ）</text>
+    <g id="co2"></g>
+  </svg>
+  <figcaption>上：1 スレッド 16 バイト × 32 スレッド ＝ 512 バイトの連続した範囲。32 バイトのセクタ 16 個がすべて使われる。下：隣のスレッドが 32 バイト離れた 4 バイトずつを読むと、1 セクタ（32 バイト）のうち 4 バイトしか使わない。</figcaption>
+  </figure>
+  <script>
+  (function(){var s='';for(var i=0;i<32;i++){var x=10+i*21.8;s+='<rect x="'+x+'" y="28" width="20" height="18" fill="rgba(154,74,28,.15)" stroke="#9a4a1c"/>';}
+  for(var j=0;j<16;j++){s+='<rect x="'+(10+j*43.6)+'" y="50" width="42" height="10" fill="#5b6470" opacity=".55"/>';}
+  s+='<text x="10" y="76" font-size="11" fill="#5f6368">スレッド 0〜31（各 16 B）／ 下の灰色：使われた 32 B のセクタ 16 個</text>';
+  document.getElementById('co1').innerHTML=s;
+  s='';for(var i=0;i<16;i++){var x=10+i*43.6;s+='<rect x="'+x+'" y="102" width="42" height="18" fill="none" stroke="#5b6470"/><rect x="'+x+'" y="102" width="5.2" height="18" fill="rgba(154,74,28,.5)"/>';}
+  s+='<text x="10" y="138" font-size="11" fill="#5f6368">セクタ 1 個（32 B）ごとに 4 B だけが役に立つ → 役に立つ帯域は 1/8</text>';
+  document.getElementById('co2').innerHTML=s;})();
+  </script>
+</section>
+
+<section id="stride">
+  <h2><span class="no">02</span>番地を離すと</h2>
+  <aside class="side"><b>本では</b>PMPP 第 5 版 6.1 節「Global memory access coalescing」、6.3 節「Vector loads and stores」。CUDA C++ Best Practices Guide の「Coalesced Access to Global Memory」。</aside>
+  <p>わざとまとめ読みを崩してみます。<code>read_stride</code> は、隣り合うスレッドが STRIDE 個（4 バイト × STRIDE）離れた要素を読み、program ごとに合計して 1 つだけ書くカーネルです。読む要素の数は 800 万個（32 MiB）で固定し、STRIDE だけを変えます。</p>
+  <div class="predict"><b>予想</b>
+    <p>メモリは 32 バイトのセクタ単位で運ばれます。STRIDE が \(s\) のとき、1 セクタに入っている役に立つ要素は \(\max(1, 8/s)\) 個です。だから役に立つ帯域は、ピークの \(\min(1, 1/s)\) 倍から \(1/8\) 倍まで下がり、\(s \ge 8\) では \(1/8\) で止まるはずです。</p>
+    <div class="eq">$$B_{\text{役に立つ}}(s) \approx B_{\text{ピーク}} \times \max\!\left(\frac{1}{s},\ \frac{1}{8}\right)$$</div>
+    <p class="got"><b>測ると</b>{{v:stride_summary}}</p>
+  </div>
+  {{chart:stride}}
+</section>
+
+<section id="latency">
+  <h2><span class="no">03</span>待ち時間の階段</h2>
+  <aside class="side"><b>本では</b>Jia ほか（Volta、2018）の 3 章「Memory hierarchy」が、同じポインタ追いで L1・L2・TLB を測っています。5070 と同じ世代では、Jarmusch ほか「Dissecting the NVIDIA Blackwell Architecture with Microbenchmarks」（arXiv 2507.10789、RTX 5080）があります。</aside>
+  <p>帯域とは別に、「1 回の読み出しに何ナノ秒かかるか」も測ります。ポインタ追いのカーネルは、配列の中に乱順の輪を作っておき、読んだ値を次の番地にして読み続けます。次の番地は前の読み出しが終わるまで分からないので、読み出しが 1 つずつ順に並びます。1 歩の時間が、そのまま待ち時間です。</p>
+  <div class="codehead"><span>tools/kernels.py</span><span>1 スレッドで、前の結果が次の番地</span></div>
+  <pre class="code">@triton.jit
+def chase_kernel(p_ptr, out_ptr, steps, start):
+    i = start
+    for _ in range(steps):
+        i = tl.load(p_ptr + i)      <span class="c"># 次の番地は、いま読んだ値</span>
+    tl.store(out_ptr, i)</pre>
+  <p>節は 128 バイト（キャッシュの 1 行）ごとに置き、輪の大きさを 4 KiB から 256 MiB まで変えます。輪がキャッシュに収まれば速く、はみ出すと次の段まで取りに行きます。</p>
+  <div class="predict"><b>予想</b>
+    <p>輪が L1（多くて 128 KiB）に収まるうちは数十クロック、L2（48 MiB）に収まるうちは数百クロック、それを超えると DRAM でさらに数百クロック上乗せになり、3 段の階段になるはずです。L1 の段がどこで切れるかで、「128 KiB か 100 KiB か」も分かります。</p>
+    <p class="got"><b>測ると</b>{{v:chase_summary}}</p>
+  </div>
+  {{chart:chase}}
+  <p>1 歩の時間には、読み出しのほかに、番地を作る整数の命令が 3 つ入っています。SASS では <code>SHF.L.U32</code>（4 倍）、<code>IMAD.HI</code>、<code>IADD.64</code> で、それぞれ 4〜7 クロックの待ちの印が付いています。そのため、表の数は純粋な読み出しの待ち時間より 15〜20 クロックほど長めです。</p>
+</section>
+
+<section id="l2">
+  <h2><span class="no">04</span>L2 の崖</h2>
+  <p>今度は帯域です。読むだけのカーネルを、L2 を空にせずに続けて何百回も回します。読む量が L2 に収まれば、2 回目からは L2 から読めます。</p>
+  <div class="predict"><b>予想</b>
+    <p>48 MiB までは、L2 から読むぶん DRAM の 672 GB/s より速いはずです。48 MiB を超えると、DRAM の帯域まで落ちるはずです。ただし、L2 は最後に使ったものを捨てていくので、少し手前から落ちはじめるかもしれません。</p>
+    <p class="got"><b>測ると</b>{{v:size_summary}}</p>
+  </div>
+  {{chart:size}}
+</section>
+
+<section id="little">
+  <h2><span class="no">05</span>リトルの法則</h2>
+  <p>帯域と待ち時間は、「同時に運んでいる量」でつながります。待ち行列の理論のリトルの法則で、GPU に当てはめると次の式になります（Volkov の博士論文 2016 が詳しく扱っています）。</p>
+  <div class="eq">$$\text{同時に読みに行っている量} \;=\; \text{帯域} \times \text{待ち時間}$$</div>
+  <div class="predict"><b>予想</b>
+    <p>DRAM の待ち時間を、上で測った {{v:dram_ns}} ns とします。672 GB/s を出すには、GPU 全体で \(672\ \text{GB/s} \times {{v:dram_ns}}\ \text{ns} \approx {{v:little_kib}}\) KiB、SM 1 つあたり {{v:little_per_sm}} KiB の読み出しを、いつも途切れずに出しておく必要があります。これより少なければ、帯域は「同時の量 ÷ 待ち時間」に比例して落ちるはずです。</p>
+    <p class="got"><b>測ると</b>{{v:inflight_summary}}</p>
+  </div>
+  <p>試し方です。持続型のカーネル <code>read_persist</code> は、SM ごとに決まった数の program を置きます。各 program は、BLOCK 個ずつ 512 MiB を読み進めます。1 回のループで出す読み出しは BLOCK × 4 バイトで、前のループが終わるまで次は出ません。だから、SM あたり同時に読みに行く量は「program の数 × BLOCK × 4 バイト」です。</p>
+  {{chart:inflight}}
+</section>
+
+<section id="add">
+  <h2><span class="no">06</span>足し算はどこまで速いか</h2>
+  <p>最後に、元の足し算のカーネルです。2 つ読んで 1 つ書くので、要素 1 つあたり 12 バイト動きます。</p>
+  {{v:add_table}}
+  <p>{{v:add_summary}}</p>
+</section>
+</article>

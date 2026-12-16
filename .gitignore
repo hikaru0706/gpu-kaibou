@@ -1,0 +1,4 @@
+__pycache__/
+data/bench/run.log
+data/ir/**/*.cubin
+.firebase/

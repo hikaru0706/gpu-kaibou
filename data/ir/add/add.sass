@@ -1,0 +1,56 @@
+/*0000*/ LDC R1, c[0x0][0x37c]                      &wr=0x0          ?trans1
+/*0010*/ S2R R0, SR_TID.X                           &wr=0x1          ?trans1
+/*0020*/ LDCU UR6, c[0x0][0x398]                    &wr=0x2          ?trans6
+/*0030*/ LDC.64 R2, c[0x0][0x380]                   &wr=0x3          ?trans1
+/*0040*/ CS2R R16, SRZ                                               ?trans1
+/*0050*/ S2R R25, SR_CTAID.X                        &wr=0x4          ?trans1
+/*0060*/ LDCU.64 UR4, c[0x0][0x358]                 &wr=0x5          ?trans1
+/*0070*/ CS2R R18, SRZ                                               ?trans1
+/*0080*/ CS2R R12, SRZ                                               ?trans1
+/*0090*/ CS2R R14, SRZ                                               ?trans1
+/*00a0*/ CS2R R4, SRZ                                                ?trans1
+/*00b0*/ LDC.64 R20, c[0x0][0x388]                  &wr=0x0          ?trans1
+/*00c0*/ CS2R R6, SRZ                                                ?trans1
+/*00d0*/ CS2R R8, SRZ                                                ?trans1
+/*00e0*/ CS2R R10, SRZ                                               ?WAIT5_END_GROUP
+/*00f0*/ LDC.64 R22, c[0x0][0x390]                  &wr=0x5          ?trans1
+/*0100*/ SHF.L.U32 R0, R0, 0x2, RZ                  &req={1}         ?WAIT4_END_GROUP
+/*0110*/ LOP3.LUT R0, R0, 0x1fc, RZ, 0xc0, !PT                       ?WAIT4_END_GROUP
+/*0120*/ LEA R25, R25, R0, 0xa                      &req={4}         ?WAIT5_END_GROUP
+/*0130*/ ISETP.GE.AND P0, PT, R25.reuse, UR6, PT    &req={2}         ?trans1
+/*0140*/ IADD3 R0, PT, PT, R25.reuse, 0x200, RZ                      ?trans1
+/*0150*/ IMAD.WIDE R2, R25, 0x4, R2                 &req={3}         ?WAIT4_END_GROUP
+/*0160*/ IMAD.WIDE R20, R25, 0x4, R20               &req={0}         ?trans1
+/*0170*/ ISETP.GE.AND P1, PT, R0, UR6, PT                            ?WAIT6_END_GROUP
+/*0180*/ @!P0 LDG.E.128 R16, desc[UR4][R2.64]            &req={5} &wr=0x2 ?trans4
+/*0190*/ @!P0 LDG.E.128 R12, desc[UR4][R20.64]           &wr=0x2          ?trans4
+/*01a0*/ @!P1 LDG.E.128 R4, desc[UR4][R2.64+0x800]       &wr=0x3          ?trans4
+/*01b0*/ @!P1 LDG.E.128 R8, desc[UR4][R20.64+0x800]      &wr=0x3          ?trans1
+/*01c0*/ FADD R16, R12, R16                         &req={2}         ?trans1
+/*01d0*/ FADD R17, R13, R17                                          ?trans1
+/*01e0*/ FADD R18, R14, R18                                          ?trans1
+/*01f0*/ FADD R19, R15, R19                                          ?trans1
+/*0200*/ IMAD.WIDE R12, R25, 0x4, R22                                ?WAIT4_END_GROUP
+/*0210*/ FADD R4, R8, R4                            &req={3}         ?trans1
+/*0220*/ @!P0 STG.E.128 desc[UR4][R12.64], R16           &rd=0x0          ?trans1
+/*0230*/ FADD R5, R9, R5                                             ?trans1
+/*0240*/ FADD R6, R10, R6                                            ?trans1
+/*0250*/ FADD R7, R11, R7                                            ?trans1
+/*0260*/ @P1 EXIT                                                        ?trans6
+/*0270*/ STG.E.128 desc[UR4][R12.64+0x800], R4                       ?trans1
+/*0280*/ EXIT                                                        ?trans5
+/*0290*/ BRA 0x290
+/*02a0*/ NOP
+/*02b0*/ NOP
+/*02c0*/ NOP
+/*02d0*/ NOP
+/*02e0*/ NOP
+/*02f0*/ NOP
+/*0300*/ NOP
+/*0310*/ NOP
+/*0320*/ NOP
+/*0330*/ NOP
+/*0340*/ NOP
+/*0350*/ NOP
+/*0360*/ NOP
+/*0370*/ NOP

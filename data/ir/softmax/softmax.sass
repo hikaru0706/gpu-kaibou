@@ -1,0 +1,192 @@
+/*0000*/ LDC R1, c[0x0][0x37c]                                            &wr=0x0          ?trans1
+/*0010*/ S2R R19, SR_TID.X                                                &wr=0x1          ?trans7
+/*0020*/ S2UR UR6, SR_CTAID.X                                             &wr=0x2          ?trans1
+/*0030*/ LDCU UR4, c[0x0][0x390]                                          &wr=0x2          ?trans1
+/*0040*/ MOV R4, 0xff800000                                                                ?trans1
+/*0050*/ MOV R5, 0xff800000                                                                ?trans1
+/*0060*/ MOV R6, 0xff800000                                                                ?trans1
+/*0070*/ LDCU UR7, c[0x0][0x398]                                          &wr=0x3          ?trans1
+/*0080*/ MOV R7, 0xff800000                                                                ?WAIT2_END_GROUP
+/*0090*/ LDC.64 R8, c[0x0][0x388]                                         &wr=0x4          ?trans1
+/*00a0*/ LDCU.64 UR10, c[0x0][0x358]                                      &wr=0x5          ?trans1
+/*00b0*/ UIMAD UR4, UR6, UR4, URZ                                         &req={2}         ?WAIT4_END_GROUP
+/*00c0*/ USHF.L.U32 UR8, UR4, 0x2, URZ                                                     ?trans1
+/*00d0*/ UIMAD.WIDE UR4, UR4, 0x4, URZ                                                     ?trans1
+/*00e0*/ SHF.L.U32 R0, R19, 0x2, RZ                                       &req={1}         ?WAIT4_END_GROUP
+/*00f0*/ LOP3.LUT R0, R0, 0x1fc, RZ, 0xc0, !PT                                             ?trans2
+/*0100*/ UMOV UR9, UR5                                                                     ?trans2
+/*0110*/ IADD.64 R8, R8, UR8                                              &req={4}         ?trans2
+/*0120*/ ISETP.GE.AND P2, PT, R0, UR7, PT                                 &req={3}         ?WAIT4_END_GROUP
+/*0130*/ IMAD.WIDE.U32 R12, R0.reuse, 0x4, R8                                              ?trans1
+/*0140*/ LOP3.LUT R8, R0, 0x200, RZ, 0xfc, !PT                                             ?WAIT5_END_GROUP
+/*0150*/ ISETP.GE.AND P1, PT, R8, UR7, PT                                                  ?WAIT3_END_GROUP
+/*0160*/ @!P2 LDG.E.128 R4, desc[UR10][R12.64]                                 &req={5} &wr=0x2 ?trans1
+/*0170*/ MOV R8, 0xff800000                                                                ?trans1
+/*0180*/ MOV R9, 0xff800000                                                                ?trans1
+/*0190*/ MOV R10, 0xff800000                                                               ?trans1
+/*01a0*/ MOV R11, 0xff800000                                                               ?WAIT6_END_GROUP
+/*01b0*/ @!P1 LDG.E.128 R8, desc[UR10][R12.64+0x800]                           &wr=0x3          ?trans1
+/*01c0*/ S2UR UR5, SR_CgaCtaId                                            &wr=0x1          ?trans1
+/*01d0*/ LOP3.LUT P4, RZ, R19.reuse, 0x1f, RZ, 0xc0, !PT                                   ?trans1
+/*01e0*/ UMOV UR4, 0x400                                                                   ?trans1
+/*01f0*/ LOP3.LUT P0, RZ, R19, 0x3, RZ, 0xc0, !PT                                          ?trans1
+/*0200*/ ULEA UR4, UR5, UR4, 0x18                                         &req={1}         ?trans1
+/*0210*/ FMNMX R15, R5, R4, !PT                                           &req={2}         ?WAIT5_END_GROUP
+/*0220*/ FMNMX R14, R15, R6, !PT                                                           ?WAIT5_END_GROUP
+/*0230*/ FMNMX R15, R14, R7, !PT                                                           ?WAIT5_END_GROUP
+/*0240*/ FMNMX R14, R15, R8, !PT                                          &req={3}         ?WAIT5_END_GROUP
+/*0250*/ FMNMX R15, R14, R9, !PT                                                           ?WAIT5_END_GROUP
+/*0260*/ FMNMX R14, R15, R10, !PT                                                          ?WAIT5_END_GROUP
+/*0270*/ FMNMX R15, R14, R11, !PT                                                          ?WAIT5_END_GROUP
+/*0280*/ SHFL.BFLY PT, R14, R15, 0x10, 0x1f                               &wr=0x1          ?trans2
+/*0290*/ FMNMX R16, R15, R14, !PT                                         &req={1}         ?trans1
+/*02a0*/ SHF.R.U32.HI R15, RZ, 0x3, R19                                                    ?trans2
+/*02b0*/ LOP3.LUT R14, R19, 0x7f, RZ, 0xc0, !PT                                            ?trans2
+/*02c0*/ SHFL.BFLY PT, R17, R16, 0x8, 0x1f                                &wr=0x1          ?trans3
+/*02d0*/ ISETP.GE.U32.AND P3, PT, R14.reuse, 0x4, PT                                       ?trans1
+/*02e0*/ ISETP.LT.U32.AND P0, PT, R14, 0x4, !P0                                            ?trans1
+/*02f0*/ FMNMX R17, R16, R17, !PT                                         &req={1}         ?WAIT5_END_GROUP
+/*0300*/ SHFL.BFLY PT, R12, R17, 0x4, 0x1f                                &wr=0x1          ?trans2
+/*0310*/ FMNMX R12, R17, R12, !PT                                         &req={1}         ?WAIT5_END_GROUP
+/*0320*/ SHFL.BFLY PT, R13, R12, 0x2, 0x1f                                &wr=0x1          ?trans2
+/*0330*/ FMNMX R18, R12, R13, !PT                                         &req={1}         ?trans1
+/*0340*/ LOP3.LUT R12, R15, 0xc, RZ, 0xc0, !PT                                             ?WAIT4_END_GROUP
+/*0350*/ SHFL.BFLY PT, R13, R18, 0x1, 0x1f                                &wr=0x1          ?trans2
+/*0360*/ FMNMX R17, R18, R13, !PT                                         &req={1}         ?trans1
+/*0370*/ LEA R13, R14, UR4, 0x2                                                            ?WAIT4_END_GROUP
+/*0380*/ @!P4 STS [R12+UR4], R17                                                                ?trans1
+/*0390*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                       ?trans6
+/*03a0*/ @!P3 LDS R3, [R13]                                                    &wr=0x1          ?trans4
+/*03b0*/ SHFL.BFLY PT, R16, R3, 0x2, 0x1f                                 &req={1} &wr=0x1 ?trans2
+/*03c0*/ FMNMX R16, R3, R16, !PT                                          &req={1}         ?WAIT5_END_GROUP
+/*03d0*/ SHFL.BFLY PT, R15, R16, 0x1, 0x1f                                &wr=0x1          ?trans2
+/*03e0*/ FMNMX R14, R16, R15, !PT                                         &req={1}         ?WAIT5_END_GROUP
+/*03f0*/ @P0 STS [R13], R14                                                                    ?trans1
+/*0400*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                       ?trans6
+/*0410*/ LDS R15, [UR4]                                                   &wr=0x1          ?trans2
+/*0420*/ FADD R4, -R15.reuse, R4                                          &req={1}         ?trans1
+/*0430*/ FADD R5, -R15.reuse, R5                                                           ?trans1
+/*0440*/ FADD R6, -R15.reuse, R6                                                           ?trans1
+/*0450*/ FADD R7, -R15, R7                                                                 ?trans1
+/*0460*/ FMUL R3, R4, 1.4426950216293334961                                                ?trans1
+/*0470*/ FMUL R17, R5, 1.4426950216293334961                                               ?trans1
+/*0480*/ FMUL R14, R6, 1.4426950216293334961                                               ?trans1
+/*0490*/ FMUL R16, R7, 1.4426950216293334961                                               ?trans1
+/*04a0*/ FADD R8, -R15, R8                                                                 ?trans1
+/*04b0*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                       ?trans1
+/*04c0*/ FSETP.GEU.AND P6, PT, R3, -126, PT                                                ?trans1
+/*04d0*/ FSETP.GEU.AND P5, PT, R17, -126, PT                                               ?trans1
+/*04e0*/ FADD R9, -R15.reuse, R9                                                           ?trans1
+/*04f0*/ FADD R10, -R15.reuse, R10                                                         ?trans1
+/*0500*/ FADD R11, -R15, R11                                                               ?WAIT2_END_GROUP
+/*0510*/ FMUL R18, R9, 1.4426950216293334961                                               ?trans2
+/*0520*/ FMUL R11, R11, 1.4426950216293334961                                              ?WAIT5_END_GROUP
+/*0530*/ @!P6 FMUL R3, R3, 0.5                                                                  ?trans1
+/*0540*/ @!P5 FMUL R17, R17, 0.5                                                                ?WAIT3_END_GROUP
+/*0550*/ MUFU.EX2 R4, R3                                                  &wr=0x1          ?trans1
+/*0560*/ MUFU.EX2 R5, R17                                                 &rd=0x2 &wr=0x3  ?trans2
+/*0570*/ FMUL R17, R8, 1.4426950216293334961                              &req={2}         ?trans1
+/*0580*/ @!P6 FMUL R4, R4, R4                                                  &req={1}         ?trans1
+/*0590*/ FSETP.GEU.AND P6, PT, R14, -126, PT                                               ?trans1
+/*05a0*/ @!P5 FMUL R5, R5, R5                                                  &req={3}         ?trans1
+/*05b0*/ FSETP.GEU.AND P5, PT, R16, -126, PT                                               ?WAIT3_END_GROUP
+/*05c0*/ FADD R15, R4, R5                                                                  ?WAIT8_END_GROUP
+/*05d0*/ @!P6 FMUL R14, R14, 0.5                                                                ?WAIT4_END_GROUP
+/*05e0*/ MUFU.EX2 R6, R14                                                 &rd=0x1 &wr=0x2  ?trans1
+/*05f0*/ @!P5 FMUL R16, R16, 0.5                                                                ?WAIT4_END_GROUP
+/*0600*/ MUFU.EX2 R7, R16                                                 &rd=0x3 &wr=0x4  ?trans1
+/*0610*/ FMUL R14, R10, 1.4426950216293334961                             &req={1}         ?trans1
+/*0620*/ @!P6 FMUL R6, R6, R6                                                  &req={2}         ?trans1
+/*0630*/ FSETP.GEU.AND P6, PT, R17, -126, PT                                               ?WAIT3_END_GROUP
+/*0640*/ FADD R16, R6, R15                                                &req={3}         ?trans1
+/*0650*/ @!P5 FMUL R7, R7, R7                                                  &req={4}         ?trans1
+/*0660*/ FSETP.GEU.AND P5, PT, R18, -126, PT                                               ?WAIT3_END_GROUP
+/*0670*/ FADD R16, R7, R16                                                                 ?WAIT5_END_GROUP
+/*0680*/ @!P6 FMUL R17, R17, 0.5                                                                ?WAIT4_END_GROUP
+/*0690*/ MUFU.EX2 R3, R17                                                 &wr=0x1          ?trans1
+/*06a0*/ @!P5 FMUL R18, R18, 0.5                                                                ?WAIT4_END_GROUP
+/*06b0*/ MUFU.EX2 R8, R18                                                 &wr=0x2          ?trans1
+/*06c0*/ @!P6 FMUL R3, R3, R3                                                  &req={1}         ?trans1
+/*06d0*/ FSETP.GEU.AND P6, PT, R14, -126, PT                                               ?WAIT3_END_GROUP
+/*06e0*/ FADD R15, R3, R16                                                                 ?trans1
+/*06f0*/ @!P5 FMUL R8, R8, R8                                                  &req={2}         ?trans1
+/*0700*/ FSETP.GEU.AND P5, PT, R11, -126, PT                                               ?WAIT3_END_GROUP
+/*0710*/ FADD R16, R8, R15                                                                 ?WAIT5_END_GROUP
+/*0720*/ @!P6 FMUL R14, R14, 0.5                                                                ?WAIT4_END_GROUP
+/*0730*/ MUFU.EX2 R9, R14                                                 &wr=0x1          ?trans1
+/*0740*/ @!P5 FMUL R11, R11, 0.5                                                                ?WAIT4_END_GROUP
+/*0750*/ MUFU.EX2 R10, R11                                                &wr=0x2          ?trans1
+/*0760*/ @!P6 FMUL R9, R9, R9                                                  &req={1}         ?WAIT4_END_GROUP
+/*0770*/ FADD R15, R9, R16                                                                 ?trans1
+/*0780*/ @!P5 FMUL R10, R10, R10                                               &req={2}         ?WAIT4_END_GROUP
+/*0790*/ FADD R15, R10, R15                                                                ?WAIT5_END_GROUP
+/*07a0*/ SHFL.BFLY PT, R14, R15, 0x10, 0x1f                               &wr=0x1          ?trans2
+/*07b0*/ FADD R14, R15, R14                                               &req={1}         ?WAIT5_END_GROUP
+/*07c0*/ SHFL.BFLY PT, R11, R14, 0x8, 0x1f                                &wr=0x1          ?trans2
+/*07d0*/ FADD R11, R14, R11                                               &req={1}         ?WAIT5_END_GROUP
+/*07e0*/ SHFL.BFLY PT, R16, R11, 0x4, 0x1f                                &wr=0x1          ?trans2
+/*07f0*/ FADD R16, R11, R16                                               &req={1}         ?WAIT5_END_GROUP
+/*0800*/ SHFL.BFLY PT, R17, R16, 0x2, 0x1f                                &wr=0x1          ?trans2
+/*0810*/ FADD R17, R16, R17                                               &req={1}         ?WAIT5_END_GROUP
+/*0820*/ SHFL.BFLY PT, R18, R17, 0x1, 0x1f                                &wr=0x1          ?trans2
+/*0830*/ FADD R19, R17, R18                                               &req={1}         ?WAIT5_END_GROUP
+/*0840*/ @!P4 STS [R12+UR4], R19                                                                ?trans1
+/*0850*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                       ?trans6
+/*0860*/ @!P3 LDS R2, [R13]                                                    &wr=0x1          ?trans4
+/*0870*/ SHFL.BFLY PT, R15, R2, 0x2, 0x1f                                 &req={1} &wr=0x1 ?trans2
+/*0880*/ FADD R11, R2, R15                                                &req={1}         ?WAIT5_END_GROUP
+/*0890*/ SHFL.BFLY PT, R14, R11, 0x1, 0x1f                                &wr=0x1          ?trans2
+/*08a0*/ FADD R16, R11, R14                                               &req={1}         ?trans2
+/*08b0*/ LDC.64 R14, c[0x0][0x380]                                        &wr=0x1          ?trans3
+/*08c0*/ @P0 STS [R13], R16                                                   &rd=0x1          ?trans5
+/*08d0*/ BAR.SYNC.DEFER_BLOCKING 0x0                                                       ?trans6
+/*08e0*/ LDS R17, [UR4]                                                   &wr=0x2          ?trans1
+/*08f0*/ LDCU UR4, c[0x0][0x394]                                          &wr=0x3          ?trans2
+/*0900*/ UIMAD UR4, UR6, UR4, URZ                                         &req={3}         ?WAIT4_END_GROUP
+/*0910*/ UIMAD.WIDE UR6, UR4, 0x4, URZ                                                     ?trans1
+/*0920*/ USHF.L.U32 UR4, UR4, 0x2, URZ                                                     ?WAIT6_END_GROUP
+/*0930*/ UMOV UR5, UR7                                                                     ?trans2
+/*0940*/ IADD.64 R12, R14, UR4                                            &req={1}         ?WAIT6_END_GROUP
+/*0950*/ IMAD.WIDE.U32 R12, R0, 0x4, R12                                                   ?trans1
+/*0960*/ FSETP.GT.AND P0, PT, |R17|.reuse, 8.50705917302346158658e+37, PT &req={2}         ?trans1
+/*0970*/ FSETP.GEU.AND P3, PT, |R17|, 1.175494350822287508e-38, PT                         ?WAIT12_END_GROUP
+/*0980*/ @P0 FMUL R17, R17, 0.25                                                               ?trans1
+/*0990*/ @P0 FMUL R4, R4, 0.25                                                                 ?trans1
+/*09a0*/ @P0 FMUL R5, R5, 0.25                                                                 ?trans1
+/*09b0*/ @P0 FMUL R6, R6, 0.25                                                                 ?trans1
+/*09c0*/ @!P3 FMUL R17, R17, 16777216                                                           ?trans1
+/*09d0*/ @P0 FMUL R7, R7, 0.25                                                                 ?trans1
+/*09e0*/ @!P3 FMUL R4, R4, 16777216                                                             ?trans1
+/*09f0*/ @!P3 FMUL R5, R5, 16777216                                                             ?trans1
+/*0a00*/ @!P3 FMUL R6, R6, 16777216                                                             ?trans1
+/*0a10*/ @!P3 FMUL R7, R7, 16777216                                                             ?trans1
+/*0a20*/ MUFU.RCP R17, R17                                                &wr=0x1          ?trans1
+/*0a30*/ @P0 FMUL R3, R3, 0.25                                                                 ?trans1
+/*0a40*/ @P0 FMUL R8, R8, 0.25                                                                 ?trans1
+/*0a50*/ @P0 FMUL R9, R9, 0.25                                                                 ?trans1
+/*0a60*/ @P0 FMUL R10, R10, 0.25                                                               ?trans1
+/*0a70*/ @!P3 FMUL R3, R3, 16777216                                                             ?trans1
+/*0a80*/ @!P3 FMUL R8, R8, 16777216                                                             ?trans1
+/*0a90*/ @!P3 FMUL R9, R9, 16777216                                                             ?trans1
+/*0aa0*/ @!P3 FMUL R10, R10, 16777216                                                           ?trans1
+/*0ab0*/ FMUL R4, R17.reuse, R4                                           &req={1}         ?trans1
+/*0ac0*/ FMUL R5, R17.reuse, R5                                                            ?trans1
+/*0ad0*/ FMUL R6, R17.reuse, R6                                                            ?trans1
+/*0ae0*/ FMUL R7, R17.reuse, R7                                                            ?trans1
+/*0af0*/ FMUL R20, R17.reuse, R3                                                           ?trans1
+/*0b00*/ FMUL R21, R17.reuse, R8                                                           ?trans1
+/*0b10*/ FMUL R22, R17.reuse, R9                                                           ?trans1
+/*0b20*/ FMUL R23, R17, R10                                                                ?trans1
+/*0b30*/ @!P2 STG.E.128 desc[UR10][R12.64], R4                                 &rd=0x1          ?trans1
+/*0b40*/ @P1 EXIT                                                             &req={0}         ?trans5
+/*0b50*/ STG.E.128 desc[UR10][R12.64+0x800], R20                                           ?trans1
+/*0b60*/ EXIT                                                                              ?trans5
+/*0b70*/ BRA 0xb70
+/*0b80*/ NOP
+/*0b90*/ NOP
+/*0ba0*/ NOP
+/*0bb0*/ NOP
+/*0bc0*/ NOP
+/*0bd0*/ NOP
+/*0be0*/ NOP
+/*0bf0*/ NOP
