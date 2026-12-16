@@ -85,7 +85,7 @@ acc = acc / l_i[:, None]</pre>
   <p>16 頭、\(d = 64\)、fp16 で、系列の長さ \(N\) を 512 から 16,384 まで変えました。比べる相手は 2 つです。素直な実装（<code>q @ kᵀ</code> → <code>softmax</code> → <code>@ v</code>）と、PyTorch の <code>scaled_dot_product_attention</code>（中で FlashAttention 型のカーネルを選びます）です。Triton は 5 つの設定から最速を取りました。答えは、どれも PyTorch と比べて確かめています（最大の誤差 {{v:attn_maxerr}}）。</p>
   <div class="predict"><b>予想</b>
     <p>\(N = 8192\) で、計算は \(4N^2 d \times 16 = 275\) GFLOP です。fp16 を FP32 で足す Tensor Core の 61.7 TFLOPS なら、少なくとも 4.5 ms かかります。素直な実装は、\(S\) と \(P\) を合わせて 4N² 要素 × 2 バイト × 16 頭 ＝ 8.6 GB を運ぶので、672 GB/s で 12.8 ms 以上かかるはずです。Triton は計算で頭打ち、素直な実装はメモリで頭打ちになり、3 倍ほどの差が出るはずです。</p>
-    <p class="got"><b>測ると</b>{{v:attn_summary}}</p>
+    <p class="got"><b>測ると</b>N = 8,192 で、Triton は 4.24 ms（64.9 TFLOPS）でした。予想の下限の 4.5 ms より速いのは、クロックが公称より高いためです。クロックで直すと下限は約 3.8 ms で、その 90% です。PyTorch の SDPA は 4.53 ms でした。素直な実装は 25.6 ms で、Triton の 6 倍かかりました。予想の 3 倍より開いたのは、運ぶ量を少なく見積もっていたからです。素直な実装は <code>* scale</code> でも N² の配列をもう 1 つ作るので、実際には 6N² 要素（12.9 GB）を運びます。637 GB/s でも 20 ms かかる量です。途中の配列のために、メモリも 4 GiB（4,112 MiB）余分に使いました。N = 16,384 では、素直な実装は 16 GiB を超えて 12 GB の 5070 に載らないので、測っていません。Triton は、N = 2,048 から 16,384 まで 61〜65 TFLOPS でほぼ一定でした。計算で頭打ちになっています。</p>
   </div>
   {{chart:attn}}
   {{v:attn_table}}

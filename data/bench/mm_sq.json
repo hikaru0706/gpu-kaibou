@@ -1,0 +1,114 @@
+{
+ "meta": {
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "torch": "2.11.0+cu130",
+  "triton": "3.6.0",
+  "start": {
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "55",
+   "power_w": "94.46"
+  },
+  "end": {
+   "sm_mhz": "2655",
+   "mem_mhz": "13801",
+   "temp_c": "68",
+   "power_w": "225.76"
+  },
+  "sec": 19.3,
+  "when": "2026-12-16 16:18"
+ },
+ "rows": [
+  {
+   "n": 256,
+   "torch_bf16_tflops": 5.140078524556174,
+   "torch_fp16_tflops": 5.165398932357389,
+   "tri_bf16_tflops": 5.7614064855908405,
+   "tri_fp16acc32_tflops": 5.461333140161309,
+   "tri_fp16acc16_tflops": 5.825422133909627,
+   "tri_fp8_tflops": 5.7932377037662475,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "44",
+   "power_w": "54.79"
+  },
+  {
+   "n": 512,
+   "torch_bf16_tflops": 25.38156739068676,
+   "torch_fp16_tflops": 25.420023483413704,
+   "tri_bf16_tflops": 22.550020928291037,
+   "tri_fp16acc32_tflops": 22.550020928291037,
+   "tri_fp16acc16_tflops": 27.324455194484848,
+   "tri_fp8_tflops": 27.324455194484848,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "49",
+   "power_w": "118.39"
+  },
+  {
+   "n": 1024,
+   "torch_bf16_tflops": 51.94184750794373,
+   "torch_fp16_tflops": 51.901675624712595,
+   "tri_bf16_tflops": 50.382029486412094,
+   "tri_fp16acc32_tflops": 50.382029486412094,
+   "tri_fp16acc16_tflops": 66.37869734405224,
+   "tri_fp8_tflops": 69.90506843261723,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "51",
+   "power_w": "125.28"
+  },
+  {
+   "n": 2048,
+   "torch_bf16_tflops": 65.97086627801174,
+   "torch_fp16_tflops": 65.9627588045594,
+   "tri_bf16_tflops": 63.15385560034522,
+   "tri_fp16acc32_tflops": 63.16128033218011,
+   "tri_fp16acc16_tflops": 107.54626013031118,
+   "tri_fp8_tflops": 97.54195347675264,
+   "sm_mhz": "2902",
+   "mem_mhz": "13801",
+   "temp_c": "55",
+   "power_w": "156.11"
+  },
+  {
+   "n": 4096,
+   "torch_bf16_tflops": 68.23582489808005,
+   "torch_fp16_tflops": 68.17137811093575,
+   "tri_bf16_tflops": 63.750508344384286,
+   "tri_fp16acc32_tflops": 64.8081757964077,
+   "tri_fp16acc16_tflops": 121.50524203366903,
+   "tri_fp8_tflops": 110.896533473733,
+   "sm_mhz": "2850",
+   "mem_mhz": "13801",
+   "temp_c": "68",
+   "power_w": "212.58"
+  },
+  {
+   "n": 6144,
+   "torch_bf16_tflops": 65.26335927236295,
+   "torch_fp16_tflops": 63.20424738147726,
+   "tri_bf16_tflops": 67.2084333825417,
+   "tri_fp16acc32_tflops": 66.64482021938952,
+   "tri_fp16acc16_tflops": 118.39645283332888,
+   "tri_fp8_tflops": 104.19507545984607,
+   "sm_mhz": "2760",
+   "mem_mhz": "13801",
+   "temp_c": "67",
+   "power_w": "234.07"
+  },
+  {
+   "n": 8192,
+   "torch_bf16_tflops": 63.31771525160411,
+   "torch_fp16_tflops": 68.05741725277046,
+   "tri_bf16_tflops": 64.78874254678381,
+   "tri_fp16acc32_tflops": 68.8032107689576,
+   "tri_fp16acc16_tflops": 110.94684515474957,
+   "tri_fp8_tflops": 103.44333688098872,
+   "sm_mhz": "2655",
+   "mem_mhz": "13801",
+   "temp_c": "69",
+   "power_w": "225.76"
+  }
+ ]
+}

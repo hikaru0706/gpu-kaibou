@@ -45,6 +45,15 @@ def chase_kernel(p_ptr, out_ptr, steps, start):
     tl.store(out_ptr, i)
 
 
+@triton.jit
+def chase_cg_kernel(p_ptr, out_ptr, steps, start):
+    # .cg：L1 に置かず、毎回 L2 まで取りに行く（番地の変換もそのたびに要る）
+    i = start
+    for _ in range(steps):
+        i = tl.load(p_ptr + i, cache_modifier='.cg')
+    tl.store(out_ptr, i)
+
+
 # ── 3. 行ごとの softmax：集める計算（warp の中のやりとり・共有メモリ）と融合 ──
 @triton.jit
 def softmax_kernel(out_ptr, in_ptr, in_stride, out_stride, n_cols, BLOCK: tl.constexpr):

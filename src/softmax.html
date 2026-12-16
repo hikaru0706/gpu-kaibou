@@ -84,7 +84,7 @@ def softmax_kernel(out_ptr, in_ptr, in_stride, out_stride, n_cols, BLOCK: tl.con
   </table></div>
   <div class="predict"><b>予想</b>
     <p>どれもメモリで頭打ちなら、時間は運ぶ量に比例します。素直な書き方は 8N、融合は 2N なので、融合は 4 倍速いはずです。torch.softmax は 1 つのカーネルなので、Triton とほぼ同じになるはずです。</p>
-    <p class="got"><b>測ると</b>{{v:softmax_summary}}</p>
+    <p class="got"><b>測ると</b>Triton の融合版は、N ≥ 2,048 で 575 GB/s 出ました。torch.softmax（571 GB/s）とほぼ同じで、足し算の 593 GB/s にも近い値です。素直な 5 カーネルは、N = 16,384 で 4.0 倍遅く、予想（8N 対 2N で 4 倍）どおりでした。ところが N = 1,024 では 2.1 倍しか遅くなりません。4,096 × 1,024 × 4 バイト = 16 MiB は L2 に収まるので、途中の配列の読み書きが L2 で済むからです。N = 4,096（64 MiB）からは L2 からあふれ、4 倍に近づきます。N = 128 では、Triton は 353 GB/s しか出ず、torch（512 GB/s）に負けました。1 行が 512 バイトしかなく、program 1 つの仕事が小さすぎるためです。</p>
   </div>
   {{chart:softmax}}
   <p>グラフの縦軸は「役に立つ帯域」です。どの書き方でも 2 × 4,096 × N × 4 バイト（読み 1 回、書き 1 回）を時間で割りました。素直な書き方は実際には 4 倍運んでいるので、低く出ます。</p>

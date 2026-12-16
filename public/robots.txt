@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://gpu-kaibou.web.app/sitemap.xml

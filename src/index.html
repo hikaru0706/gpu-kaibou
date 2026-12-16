@@ -114,7 +114,7 @@
   <div class="eq">$$T \;\ge\; \max\!\left(\frac{\text{FLOP}}{P},\; \frac{\text{バイト}}{B}\right) \qquad P_{\text{FP32}} = 48 \times 128 \times 2 \times 2.512\,\text{GHz} = 30.9\ \text{TFLOPS} \qquad B = 672\ \text{GB/s}$$</div>
   <p>1 バイトを運ぶあいだに何回計算できるかを表すのが、バランス点 \(P/B\) です。FP32 なら \(30.9\times10^{12} / 672\times10^{9} \approx 46\) FLOP/B、BF16 の Tensor Core（FP32 で足し込み）なら \(61.7/0.672 \approx 92\) FLOP/B です。運ぶ 1 バイトあたりの計算がこれより少ないカーネルは、メモリで頭打ちになります。ベクトルの足し算は 12 バイトにつき 1 回、softmax は 8 バイトにつき 5 回ほどなので、どちらもメモリ側です。行列の積だけが計算側に行けます。</p>
   <div class="note"><b>GeForce の注意</b>ホワイトペーパーの表 6 では、FP16 の Tensor Core は FP16 で足し込むと 123.5 TFLOPS ですが、FP32 で足し込むと 61.7 TFLOPS と半分になります。データセンター向けの GPU にはない差です。本当に半分になるかは、<a href="/gyouretsu#acc">行列積のページ</a>で測ります。</div>
-  <p>クロックにも注意してください。表の TFLOPS は 2,512 MHz（ブーストの公称値）で計算したものです。手元の 5070 は、負荷をかけると {{v:clock_range}} MHz で回っていました。ここで測った速さは、表の値を超えることがあります。</p>
+  <p>クロックにも注意してください。表の TFLOPS は 2,512 MHz（ブーストの公称値）で計算したものです。手元の 5070 は、負荷をかけると {{v:clock_range}} MHz で回っていました。ここで測った速さは、表の値を超えることがあります。電力が上限（250 W）に近づくと、クロックは下がります。大きな行列の積では 2,655 MHz まで下がりました。</p>
 </section>
 
 <section id="triton">

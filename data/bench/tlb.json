@@ -1,0 +1,273 @@
+{
+ "meta": {
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "torch": "2.11.0+cu130",
+  "triton": "3.6.0",
+  "start": {
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "45",
+   "power_w": "34.56"
+  },
+  "end": {
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "51.65"
+  },
+  "sec": 14.0,
+  "when": "2026-12-16 16:25"
+ },
+ "rows": [
+  {
+   "kind": "dense",
+   "mib": 1,
+   "nodes": 8192,
+   "ns": 129.22,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "36.10"
+  },
+  {
+   "kind": "dense",
+   "mib": 2,
+   "nodes": 16384,
+   "ns": 122.86,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "37.13"
+  },
+  {
+   "kind": "dense",
+   "mib": 4,
+   "nodes": 32768,
+   "ns": 230.26,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "37.13"
+  },
+  {
+   "kind": "dense",
+   "mib": 8,
+   "nodes": 65536,
+   "ns": 319.03,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "38.32"
+  },
+  {
+   "kind": "dense",
+   "mib": 16,
+   "nodes": 131072,
+   "ns": 319.52,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "42.58"
+  },
+  {
+   "kind": "dense",
+   "mib": 24,
+   "nodes": 196608,
+   "ns": 321.65,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "46",
+   "power_w": "49.53"
+  },
+  {
+   "kind": "dense",
+   "mib": 32,
+   "nodes": 262144,
+   "ns": 322.68,
+   "sm_mhz": "1252",
+   "mem_mhz": "14001",
+   "temp_c": "47",
+   "power_w": "54.25"
+  },
+  {
+   "kind": "dense",
+   "mib": 40,
+   "nodes": 327680,
+   "ns": 331.63,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.19"
+  },
+  {
+   "kind": "dense",
+   "mib": 48,
+   "nodes": 393216,
+   "ns": 332.01,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.15"
+  },
+  {
+   "kind": "dense",
+   "mib": 64,
+   "nodes": 524288,
+   "ns": 343.06,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.10"
+  },
+  {
+   "kind": "dense",
+   "mib": 128,
+   "nodes": 1048576,
+   "ns": 343.53,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.46"
+  },
+  {
+   "kind": "dense",
+   "mib": 256,
+   "nodes": 2097152,
+   "ns": 334.03,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.72"
+  },
+  {
+   "kind": "sparse",
+   "mib": 4,
+   "nodes": 2,
+   "ns": 129.02,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.63"
+  },
+  {
+   "kind": "sparse",
+   "mib": 8,
+   "nodes": 4,
+   "ns": 126.39,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.63"
+  },
+  {
+   "kind": "sparse",
+   "mib": 16,
+   "nodes": 8,
+   "ns": 123.52,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.63"
+  },
+  {
+   "kind": "sparse",
+   "mib": 24,
+   "nodes": 12,
+   "ns": 126.34,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.37"
+  },
+  {
+   "kind": "sparse",
+   "mib": 32,
+   "nodes": 16,
+   "ns": 120.68,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.37"
+  },
+  {
+   "kind": "sparse",
+   "mib": 40,
+   "nodes": 20,
+   "ns": 121.54,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.16"
+  },
+  {
+   "kind": "sparse",
+   "mib": 48,
+   "nodes": 24,
+   "ns": 121.93,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "54.16"
+  },
+  {
+   "kind": "sparse",
+   "mib": 64,
+   "nodes": 32,
+   "ns": 122.23,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "53.87"
+  },
+  {
+   "kind": "sparse",
+   "mib": 96,
+   "nodes": 48,
+   "ns": 121.74,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "53.87"
+  },
+  {
+   "kind": "sparse",
+   "mib": 128,
+   "nodes": 64,
+   "ns": 121.09,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "53.60"
+  },
+  {
+   "kind": "sparse",
+   "mib": 256,
+   "nodes": 128,
+   "ns": 122.68,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "53.25"
+  },
+  {
+   "kind": "sparse",
+   "mib": 512,
+   "nodes": 256,
+   "ns": 130.97,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "52.92"
+  },
+  {
+   "kind": "sparse",
+   "mib": 1024,
+   "nodes": 512,
+   "ns": 124.34,
+   "sm_mhz": "2925",
+   "mem_mhz": "13801",
+   "temp_c": "48",
+   "power_w": "51.96"
+  }
+ ]
+}

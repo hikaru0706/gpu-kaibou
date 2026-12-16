@@ -333,7 +333,37 @@ def step_occ():
     return rows
 
 
-STEPS = {'occ': step_occ, 'chase': step_chase, 'stride': step_stride, 'size': step_size, 'inflight': step_inflight, 'add': step_add,
+def step_tlb():
+    """L1 を通らない（.cg）ポインタ追いを 2 通りで：
+    dense＝128 B おき（L2 の容量と番地の変換の両方が効く）、sparse＝2 MiB ごとに 1 つだけ（キャッシュには少ししか載らないので、効くのは番地の変換だけ）"""
+    rows = []
+    out = torch.empty(1, dtype=torch.int32, device=DEV)
+    PAGE = 2 << 20
+    def run(kind, mib, idx):  # idx: 節の番地（int32 の要素の番号）の一覧
+        n = len(idx)
+        g = torch.Generator().manual_seed(mib * 7 + (kind == 'sparse'))
+        order = idx[torch.randperm(n, generator=g)]
+        nxt = torch.zeros(mib << 18, dtype=torch.int32)
+        nxt[order] = torch.roll(order, -1).to(torch.int32)
+        p = nxt.to(DEV)
+        steps = max(20000, n)
+        K.chase_cg_kernel[(1,)](p, out, steps, int(order[0]), num_warps=1)
+        torch.cuda.synchronize()
+        st = smi()
+        ms = loop_time(lambda: K.chase_cg_kernel[(1,)](p, out, steps, int(order[0]), num_warps=1), 1)
+        ns = ms * 1e6 / steps
+        rows.append({'kind': kind, 'mib': mib, 'nodes': n, 'ns': round(ns, 2), **st})
+        print('tlb', kind, mib, 'MiB', n, round(ns, 1), 'ns', flush=True)
+        del p, nxt
+    for mib in (1, 2, 4, 8, 16, 24, 32, 40, 48, 64, 128, 256):
+        run('dense', mib, torch.arange(mib << 13, dtype=torch.int64) * 32)
+    for mib in (4, 8, 16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024):
+        k = torch.arange(mib // 2, dtype=torch.int64)
+        run('sparse', mib, (k * PAGE + (k * 33 * 128) % PAGE) // 4)  # 同じ L2 の組に集まらないよう、ページの中の位置を少しずつずらす
+    return rows
+
+
+STEPS = {'tlb': step_tlb, 'occ': step_occ, 'chase': step_chase, 'stride': step_stride, 'size': step_size, 'inflight': step_inflight, 'add': step_add,
          'softmax': step_softmax, 'mm_cfg': step_mm_cfg, 'mm_sq': step_mm_sq, 'stages': step_stages, 'waves': step_waves, 'attn': step_attn}
 
 

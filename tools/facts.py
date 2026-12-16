@@ -19,6 +19,28 @@ def load(name):
     return d
 
 
+def load_runs(name):
+    """name.json と name_run*.json（測り直した回）をまとめ、TFLOPS を中央値にする"""
+    import statistics
+    files = sorted(B.glob(f'{name}_run*.json')) + [B / f'{name}.json']
+    runs = [json.loads(f.read_text()) for f in files if f.exists()]
+    if not runs:
+        return None
+    base = runs[-1]
+    key = (lambda r: (tuple(r['cfg']), r.get('stages'))) if 'cfg' in base['rows'][0] else None
+    for r in base['rows']:
+        if 'cfg' in r:
+            vals = [x['tflops'] for run in runs for x in run['rows'] if 'cfg' in x and key(x) == key(r)]
+            r['tflops_runs'] = vals
+            r['tflops'] = statistics.median(vals)
+        elif 'torch_tflops' in r:
+            vals = [x['torch_tflops'] for run in runs for x in run['rows'] if 'torch_tflops' in x]
+            r['torch_runs'] = vals
+            r['torch_tflops'] = statistics.median(vals)
+    base['n_runs'] = len(runs)
+    return base
+
+
 def n(v, d=0):
     return f'{v:,.{d}f}'
 
@@ -72,10 +94,22 @@ if d:
                   'x': {'label': '輪の大きさ', 'log': True, 'fmt': 'kib', 'ticks': [4, 32, 256, 2048, 16384, 131072]},
                   'y': {'label': 'ns / 歩', 'fmt': None, 'ticks': [0, 200, 400, 600, 800], 'unit': 'ns'},
                   'vrefs': [{'x': 128, 'label': '128 KiB'}, {'x': 49152, 'label': 'L2 48 MiB'}],
-                  'series': [{'name': '測った値', 'slot': 1, 'pts': [[r['kib'], r['ns']] for r in rows]}],
+                  'series': [{'name': '128 B おきの輪（ふつうの読み出し）', 'slot': 1, 'pts': [[r['kib'], r['ns']] for r in rows]}],
                   'endlabels': False,
                   'table': {'cols': ['輪の大きさ', 'ns / 歩', 'クロック / 歩', 'SM クロック MHz'],
                             'rows': [[f"{r['kib']:,} KiB", f"{r['ns']:.1f}", f"{r['cycles_at_smclk']:.0f}", r['sm_mhz']] for r in rows]}}
+    t = load('tlb')
+    if t:
+        sp = [r for r in t['rows'] if r['kind'] == 'sparse']
+        C['chase']['series'].append({'name': '2 MiB に 1 つだけ（L1 を通らない .cg）', 'slot': 2, 'pts': [[r['mib'] * 1024, r['ns']] for r in sp]})
+        C['chase']['x']['ticks'] = [4, 32, 256, 2048, 16384, 131072, 1048576]
+        C['chase']['table']['cols'].append('2 MiB に 1 つ ns')
+        spm = {r['mib'] * 1024: r['ns'] for r in sp}
+        for row in C['chase']['table']['rows']:
+            k = int(row[0].replace(',', '').split()[0])
+            row.append(f"{spm[k]:.1f}" if k in spm else '—')
+        F['tlb_sparse_range'] = f"{min(r['ns'] for r in sp):.0f}〜{max(r['ns'] for r in sp):.0f}"
+        F['tlb_dense'] = {r['mib']: r['ns'] for r in t['rows'] if r['kind'] == 'dense'}
     by = {r['kib']: r for r in rows}
     F['chase_l1_ns'] = f"{by[16]['ns']:.0f}"
     F['chase_l1_cyc'] = f"{by[16]['cycles_at_smclk']:.0f}"
@@ -113,7 +147,7 @@ if d:
                  'vrefs': [{'x': 49152, 'label': 'L2 48 MiB'}],
                  'series': [{'name': '測った値', 'slot': 1, 'pts': [[r['kib'], r['gbs']] for r in rows]}], 'endlabels': False,
                  'table': {'cols': ['読む量', 'GB/s', '1 回 ms'], 'rows': [[f"{r['kib']:,} KiB", f"{r['gbs']:.0f}", f"{r['ms']:.4f}"] for r in rows]}}
-    l2 = [r['gbs'] for r in rows if 4096 <= r['kib'] <= 24576]
+    l2 = [r['gbs'] for r in rows if 4096 <= r['kib'] <= 40960]
     F['l2_gbs'] = n(max(l2))
     dram = [r['gbs'] for r in rows if r['kib'] >= 262144]
     F['size_dram_gbs'] = n(max(dram))
@@ -172,7 +206,7 @@ if d:
     F['softmax_rows'] = rows
 
 # ── 行列積 ──
-d = load('mm_cfg')
+d = load_runs('mm_cfg')
 if d:
     metas.append(d['meta'])
     rows = [r for r in d['rows'] if 'tflops' in r]
@@ -182,13 +216,20 @@ if d:
         bm, bn, bk, w, s = r['cfg']
         ai = bm * bn / (bm + bn)
         ser[min(3, r['blocks_per_sm'])].append([r['smem'] / 1024, r['tflops'], f"{bm}×{bn}×{bk}・warp {w}・段 {s}（{r['regs']} レジスタ）"])
-    C['mmcfg'] = {'title': '4096³ bf16：設定ごとの速さと共有メモリ', 'sub': f'{len(rows)} 通り。色は 1 SM に同時に載るブロックの数（ドライバの値）。破線は torch（cuBLAS）',
+    C['mmcfg'] = {'title': '4096³ bf16：設定ごとの速さと共有メモリ', 'sub': f'{len(rows)} 通り、3 回測った中央値。色は 1 SM に同時に載るブロックの数（ドライバの値）。破線は torch（cuBLAS）',
                   'kind': 'scatter',
                   'x': {'label': '共有メモリ（KiB / ブロック）', 'ticks': [0, 24, 48, 72, 96], 'min': 0, 'max': 100},
                   'y': {'label': 'TFLOPS', 'ticks': [0, 20, 40, 60, 80], 'unit': 'TFLOPS'},
                   'refs': [{'y': torch_t, 'label': f'cuBLAS {torch_t:.0f}'}],
                   'series': [{'name': '1 ブロック / SM', 'slot': 1, 'pts': ser[1]}, {'name': '2 ブロック / SM', 'slot': 2, 'pts': ser[2]},
                              {'name': '3 以上', 'slot': 3, 'pts': ser[3]}]}
+    import statistics
+    F['mmcfg_by_blocks'] = {b: round(statistics.median([r['tflops'] for r in rows if min(3, r['blocks_per_sm']) == b]), 1) for b in (1, 2, 3)}
+    F['mmcfg_count_by_blocks'] = {b: sum(1 for r in rows if min(3, r['blocks_per_sm']) == b) for b in (1, 2, 3)}
+    F['mmcfg_runs'] = d.get('n_runs')
+    for b in (1, 2, 3):
+        F[f'mmcfg_by_blocks_{b}'] = f"{F['mmcfg_by_blocks'][b]:.1f}"
+        F[f'mmcfg_count_by_blocks_{b}'] = F['mmcfg_count_by_blocks'][b]
     top = sorted(rows, key=lambda r: -r['tflops'])
     F['mmcfg_n'] = len(rows)
     F['mmcfg_torch'] = f'{torch_t:.1f}'
@@ -201,7 +242,7 @@ if d:
                                r['blocks_per_sm'], f"{r['cfg'][0] * r['cfg'][1] / (r['cfg'][0] + r['cfg'][1]):.0f}"] for r in top[-3:]],
                              cap='速いほうから 8 つと、遅いほうから 3 つ', num=[False, True, True, True, True, True])
 
-d = load('stages')
+d = load_runs('stages')
 if d:
     metas.append(d['meta'])
     rows = d['rows']
@@ -209,11 +250,11 @@ if d:
     for r in rows:
         groups.setdefault(tuple(r['cfg']), []).append(r)
     slots = [1, 2, 3]
-    C['stages'] = {'title': '段数（num_stages）と速さ（4096³ bf16）', 'sub': '共有メモリに入る段数だけ',
+    C['stages'] = {'title': '段数（num_stages）と速さ（4096³ bf16）', 'sub': '3 回測った中央値。共有メモリに入る段数だけ',
                    'x': {'label': '段数', 'ticks': [1, 2, 3, 4, 5, 6], 'min': 0.8, 'max': 6.2, 'fmt': 'int'},
                    'y': {'label': 'TFLOPS', 'ticks': [0, 20, 40, 60, 80], 'unit': 'TFLOPS'},
                    'series': [{'name': f'{k[0]}×{k[1]}×{k[2]}・warp {k[3]}', 'slot': slots[i], 'pts': [[r['stages'], r['tflops']] for r in g]}
-                              for i, (k, g) in enumerate(groups.items())],
+                              for i, (k, g) in enumerate(groups.items())], 'endlabels': False,
                    'table': {'cols': ['設定', '段数', '共有メモリ B', 'TFLOPS'],
                              'rows': [[f"{r['cfg'][0]}×{r['cfg'][1]}×{r['cfg'][2]}・{r['cfg'][3]}", r['stages'], f"{r['smem']:,}", f"{r['tflops']:.1f}"] for r in rows]}}
     F['stages_rows'] = rows
@@ -240,7 +281,7 @@ if d:
                  'refs': [{'y': 61.7, 'label': '表 61.7'}, {'y': 123.5, 'label': '表 123.5'}],
                  'series': [{'name': 'cuBLAS bf16', 'slot': 1, 'pts': [[r['n'], r['torch_bf16_tflops']] for r in rows]},
                             {'name': 'Triton bf16', 'slot': 2, 'pts': [[r['n'], r['tri_bf16_tflops']] for r in rows]},
-                            {'name': 'Triton fp16→fp16', 'slot': 3, 'pts': [[r['n'], r['tri_fp16acc16_tflops']] for r in rows]}],
+                            {'name': 'Triton fp16→fp16', 'slot': 3, 'pts': [[r['n'], r['tri_fp16acc16_tflops']] for r in rows]}], 'endlabels': False,
                  'table': {'cols': ['n', 'cuBLAS bf16', 'cuBLAS fp16', 'Triton bf16', 'Triton fp16→fp32', 'Triton fp16→fp16', 'Triton fp8→fp32', 'SM MHz'],
                            'rows': [[r['n'], f"{r['torch_bf16_tflops']:.1f}", f"{r['torch_fp16_tflops']:.1f}", f"{r['tri_bf16_tflops']:.1f}",
                                      f"{r['tri_fp16acc32_tflops']:.1f}", f"{r['tri_fp16acc16_tflops']:.1f}", f"{r.get('tri_fp8_tflops', 0):.1f}", r['sm_mhz']] for r in rows]}}
@@ -256,7 +297,7 @@ if d:
                  'refs': [{'y': 61.7, 'label': '表 61.7'}],
                  'series': [{'name': 'Triton', 'slot': 1, 'pts': [[r['N'], r['triton_tflops']] for r in rows]},
                             {'name': 'PyTorch SDPA', 'slot': 3, 'pts': [[r['N'], r['sdpa_tflops']] for r in rows]},
-                            {'name': '素直な実装', 'slot': 2, 'pts': [[r['N'], r.get('naive_tflops')] for r in rows if r.get('naive_tflops')]}]}
+                            {'name': '素直な実装', 'slot': 2, 'pts': [[r['N'], r.get('naive_tflops')] for r in rows if r.get('naive_tflops')]}], 'endlabels': False}
     F['attn_rows'] = rows
     F['attn_maxerr'] = f"{max(r['maxerr'] for r in rows):.1e}"
     F['attn_table'] = table(['N', 'Triton ms', 'SDPA ms', '素直 ms', '素直が余分に使うメモリ', 'Triton の設定 BM/BN/warp/段'],

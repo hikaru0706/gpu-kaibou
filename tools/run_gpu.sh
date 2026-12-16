@@ -4,10 +4,12 @@
 set -u
 ROOT="$HOME/personal/gpu-kaibou"
 PY="$HOME/personal/gpu-portfolio/.venv/bin/python"
-GUARD='vla-bench|vla-exp|exp[0-9]+_runner|bench\.py|digest|sm120-ci/'
+# sm120-ci は待っているあいだ GPU を使わず、ほかの GPU のプロセスがあれば自分から止まる作りなので、
+# プロセスの名前では見ない（GPU を実際に使っているときだけ nvidia-smi で「使用中」になる）。
+GUARD='vla-bench|vla-exp|exp[0-9]+_runner|bench\.py|digest'
 LOG="$ROOT/data/bench/run.log"
 mkdir -p "$ROOT/data/bench"
-STEPS=(occ chase stride size inflight add softmax mm_cfg mm_sq stages waves attn)
+STEPS=(occ chase tlb stride size inflight add softmax mm_cfg mm_sq stages waves attn)
 
 busy() {  # 0 = 使用中
   local me="$1"

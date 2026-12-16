@@ -13,7 +13,9 @@ Triton の短いカーネル（足し算・ポインタ追い・softmax・行列
 - `tools/dump.py` … GPU を使わずに sm_120（と sm_80・89・90）向けにコンパイルし、各段を `data/ir/` に書く（`data/ir/summary.json` にレジスタ・共有メモリ・命令の数）
 - `tools/measure.py` … RTX 5070 での計測。段ごとに `data/bench/<段>.json`。済んだ段は飛ばす
 - `tools/run_gpu.sh` … GPU が 2 分空いたら measure.py を回し、研究の実験（vla-bench など）や sm120-ci が始まったら 5 秒以内に止めて待つ。06:20〜12:00 は回さない
-- `tools/facts.py` … bench と ir から facts.json・charts.json
+- `tools/facts.py` … bench と ir から facts.json・charts.json（mm_cfg・stages は `*_run*.json` も合わせて 3 回の中央値。回ごとに 5〜10% ぶれる）
+- `tools/stages_sass.py` … 行列積を段数 1〜3 でコンパイルし、ループの命令とレジスタを数える（段数 1 が遅くない理由＝128 レジスタで 1 SM に 2 ブロック）
+- 「測ると」の文は結果を見て `src/*.html` に手で書いた。測り直したら文も見直す
 - `tools/charts.py` ＋ `public/charts.js` … SVG の図・表・ホバー
 - `public/occ.js` … 占有率の計算機（式は jikkou のページと同じ。ドライバの答えと照合済み）
 - `tools/og/og.html` → headless Chrome で `public/og.png`

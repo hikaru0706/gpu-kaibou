@@ -1,0 +1,114 @@
+{
+ "meta": {
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "torch": "2.11.0+cu130",
+  "triton": "3.6.0",
+  "start": {
+   "sm_mhz": "457",
+   "mem_mhz": "14001",
+   "temp_c": "43",
+   "power_w": "27.13"
+  },
+  "end": {
+   "sm_mhz": "2610",
+   "mem_mhz": "13801",
+   "temp_c": "43",
+   "power_w": "36.01"
+  },
+  "sec": 1.7,
+  "when": "2026-12-16 16:17"
+ },
+ "rows": [
+  {
+   "name": "add B256 w1",
+   "warps": 1,
+   "regs": 30,
+   "smem": 0,
+   "driver_blocks": 24
+  },
+  {
+   "name": "add B256 w2",
+   "warps": 2,
+   "regs": 22,
+   "smem": 0,
+   "driver_blocks": 24
+  },
+  {
+   "name": "add B1024 w4",
+   "warps": 4,
+   "regs": 28,
+   "smem": 0,
+   "driver_blocks": 12
+  },
+  {
+   "name": "add B4096 w8",
+   "warps": 8,
+   "regs": 40,
+   "smem": 0,
+   "driver_blocks": 6
+  },
+  {
+   "name": "add B8192 w16",
+   "warps": 16,
+   "regs": 40,
+   "smem": 0,
+   "driver_blocks": 3
+  },
+  {
+   "name": "add B16384 w32",
+   "warps": 32,
+   "regs": 46,
+   "smem": 0,
+   "driver_blocks": 1
+  },
+  {
+   "name": "matmul (64, 64, 32, 4, 2)",
+   "warps": 4,
+   "regs": 96,
+   "smem": 8192,
+   "driver_blocks": 5
+  },
+  {
+   "name": "matmul (64, 64, 64, 4, 3)",
+   "warps": 4,
+   "regs": 120,
+   "smem": 32768,
+   "driver_blocks": 3
+  },
+  {
+   "name": "matmul (128, 64, 64, 4, 3)",
+   "warps": 4,
+   "regs": 168,
+   "smem": 49152,
+   "driver_blocks": 2
+  },
+  {
+   "name": "matmul (128, 128, 64, 8, 3)",
+   "warps": 8,
+   "regs": 164,
+   "smem": 65536,
+   "driver_blocks": 1
+  },
+  {
+   "name": "matmul (128, 128, 64, 8, 4)",
+   "warps": 8,
+   "regs": 164,
+   "smem": 98304,
+   "driver_blocks": 1
+  },
+  {
+   "name": "matmul (128, 256, 64, 8, 3)",
+   "warps": 8,
+   "regs": 232,
+   "smem": 98304,
+   "driver_blocks": 1
+  },
+  {
+   "name": "matmul (256, 128, 32, 8, 3)",
+   "warps": 8,
+   "regs": 220,
+   "smem": 49152,
+   "driver_blocks": 1
+  }
+ ]
+}
