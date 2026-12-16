@@ -5,7 +5,7 @@ import html, json, math, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 COL = {1: '#257de0', 2: '#f47230', 3: '#00b894', 0: '#1d2125'}
 W, H = 720, 300
-ML, MR, MT, MB = 58, 118, 16, 42
+ML, MR, MT, MB = 58, 118, 26, 42
 
 
 def fmt(v, kind):
@@ -42,7 +42,14 @@ def render(name):
     ys = [p[1] for s in spec['series'] for p in s['pts'] if p[1] is not None]
     xlo, xhi = x.get('min', min(xs)), x.get('max', max(xs))
     ylo = y.get('min', 0 if not y.get('log') else min(ys))
-    yhi = y.get('max', max(ys + [r['y'] for r in spec.get('refs', [])]) * 1.08)
+    yhi = y.get('max', max(ys + [r['y'] for r in spec.get('refs', [])]) * 1.05)
+    if not y.get('log'):  # 目盛りは実際の値から決める（測る前に決めた目盛りは使わない）
+        raw = (yhi - ylo) / 5
+        mag = 10 ** math.floor(math.log10(raw))
+        step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+        y['ticks'] = [round(ylo + i * step, 10) for i in range(int((yhi - ylo) / step + 1e-9) + 1)]
+        if 'max' not in y:
+            yhi = max(yhi, y['ticks'][-1])
     sx = scale(xlo, xhi, ML, W - MR, x.get('log'))
     sy = scale(ylo, yhi, H - MB, MT, y.get('log'))
     out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{html.escape(spec["title"])}">']
@@ -54,7 +61,7 @@ def render(name):
                    f'<text x="{sx(t):.1f}" y="{H - MB + 16}" text-anchor="middle">{fmt(t, x.get("fmt"))}</text>')
     out.append(f'<line class="ax" x1="{ML}" x2="{W - MR}" y1="{H - MB}" y2="{H - MB}"/>')
     out.append(f'<text x="{(ML + W - MR) / 2:.0f}" y="{H - 6}" text-anchor="middle" class="lab">{html.escape(x["label"])}</text>')
-    out.append(f'<text x="{ML - 46}" y="{MT - 4}" class="lab" text-anchor="start">{html.escape(y["label"])}</text>')
+    out.append(f'<text x="{ML}" y="{MT - 8}" class="lab" text-anchor="start">{html.escape(y["label"])}</text>')
     for r in spec.get('vrefs', []):
         px = sx(r['x'])
         out.append(f'<line class="ref" x1="{px:.1f}" x2="{px:.1f}" y1="{MT}" y2="{H - MB}"/>'
@@ -67,7 +74,7 @@ def render(name):
     ends = []
     for s in spec['series']:
         c = COL[s.get('slot', 1)]
-        pts = [(sx(a), sy(b)) for a, b in s['pts'] if b is not None]
+        pts = [(sx(p[0]), sy(p[1])) for p in s['pts'] if p[1] is not None]
         if kind == 'line' and len(pts) > 1:
             d = ' '.join(f'{"M" if i == 0 else "L"}{px:.1f},{py:.1f}' for i, (px, py) in enumerate(pts))
             if s.get('step'):
